@@ -3,6 +3,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Avatar, PLAYER_COLORS } from '../net/avatar.js';
 import { AMMO, AMMO_NAMES } from '../weapon/ammo.js';
 import { ICONS } from '../weapon/toolbox.js';
+import { addHat } from '../world/xmas.js';
 
 /**
  * The inventory (I): your character as others see it (with your armour on and what you hold), your
@@ -131,6 +132,10 @@ export class Inventory {
     helmet.add(shell, rimRing);
     capMesh.parent.add(helmet);
     helmet.position.copy(capMesh.position).add(new THREE.Vector3(0, -0.03, 0));
+    // Christmas: a Santa hat instead of the cap (over the helmet when that's on)
+    const cp = capMesh.position;
+    this.hat = addHat(capMesh.parent, { at: [cp.x, cp.y + 0.045, cp.z - 0.01], tilt: -0.3 });
+    this.hatY = cp.y + 0.045;
     this.state = { pos: new THREE.Vector3(), yaw: 0, pitch: 0.05, crouch: 0, tool: 'M1911', onGround: true, sprinting: false, dead: false };
   }
 
@@ -146,7 +151,11 @@ export class Inventory {
     this.cloth.color.set(color);
     const a = G.vitals.armor || 0;
     this.vest.visible = a > 0; this.helmet.visible = a >= 40;
-    for (const m of this.capBits) m.visible = !this.helmet.visible;
+    const xmas = G.settings.get('christmas') !== false;
+    this.hat.visible = xmas;
+    this.hat.position.y = this.hatY + (this.helmet.visible ? 0.03 : 0);
+    this.hat.scale.setScalar(this.helmet.visible ? 1.2 : 1);
+    for (const m of this.capBits) m.visible = !this.helmet.visible && !xmas;
     this.vestMat.color.setHex(a > 60 ? 0x4a5236 : a > 25 ? 0x5a5a3a : 0x6a5a40);
     this.renderer.render(this.scene, this.camera);
     if ((this.tick = (this.tick || 0) + 1) % 15 === 0) this.render();

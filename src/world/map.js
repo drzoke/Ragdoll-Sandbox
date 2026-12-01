@@ -140,6 +140,7 @@ export class GameMap {
     this.addColliderObj(this.titleCollider);
     for (const m of this.titleMeshes) this.solidMeshes.push(m);
     def.build(this);
+    this.afterBuild?.(this);       // extras laid over every map (the Christmas tree and snow)
     this.boundaryWalls(def.wallHeight || 40);
     this.finishBodies();
     this.root.updateMatrixWorld(true);
