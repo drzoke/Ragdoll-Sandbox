@@ -49,6 +49,8 @@ import { LoadingScreen } from './ui/loading.js';
 import { Inventory } from './ui/inventory.js';
 import { UndeadMode } from './mode/undead.js';
 import { PROP_MATERIALS } from './mode/props.js';
+import { Christmas, XMAS_MATERIALS } from './world/xmas.js';
+import { BRUTE_MATERIALS } from './mode/brute.js';
 
 const IS_SAFARI = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
 // macOS: full screen moves the window to its own Space with an animation, and browsers drop (or
@@ -90,6 +92,10 @@ const physics = new Physics();
 const startMap = MAP_BY_ID[settings.get('map')]?.hidden ? MAPS[0] : MAP_BY_ID[settings.get('map')] || MAPS[0];
 await stage(0.68, `Building the map: ${startMap.name}`);
 const map = new GameMap(scene, physics, renderer);
+// Christmas: snow, Santa hats and a tree on every map (Settings can switch it off)
+const christmas = new Christmas({ scene, camera, map, settings, brute: BRUTE_MATERIALS,
+  get: { ragdolls: () => ragdolls.list, avatars: () => [...net.players.values()].map((p) => p.avatar).filter(Boolean), merchant: () => undead?.merchant, brute: () => undead?.boss?.model } });
+map.afterBuild = (m) => christmas.decorate(m);
 map.load(startMap);
 const player = new PlayerController(camera, map, physics);
 player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
@@ -214,6 +220,7 @@ for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
 for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
 trackMaterials(machete.model.root); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
+for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
@@ -961,6 +968,7 @@ function frame() {
   // VS Undead: a friend whose host went away goes back to the sandbox
   if (undead.active && undead.fromHost && !net.guest) { undead.fromHost = false; leaveUndead(); }
   undead.update(dt);
+  christmas.update(dt);
   gore.update(wdt, camera, renderer.domElement.height);
   map.update(titleMode ? title.focus : player.pos, dt);
   updateInteraction(dt);
@@ -1024,4 +1032,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

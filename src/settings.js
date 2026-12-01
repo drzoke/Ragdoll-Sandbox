@@ -31,6 +31,7 @@ const DEFAULTS = {
   spawnBehavior: 'classic', // 'classic' | 'v2' (experimental: reacts to the player)
   spawnKind: 'ragdoll',    // 'ragdoll' | 'zombie' (spawn menu card)
   map: 'range',            // 'range' | 'tower'
+  christmas: true,         // snow, Santa hats and a Christmas tree on every map
 };
 
 // Hues (multiplied by a brightness): particle = shader colour, pool/decal/meat = linear material colours.
