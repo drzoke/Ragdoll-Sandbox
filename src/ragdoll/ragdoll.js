@@ -9,6 +9,7 @@ import { ZombieBrain } from './zombie.js';
 import { GROUP } from '../core/physics.js';
 import { clamp, canvasTexture } from '../core/util.js';
 import { batch, setDrawMaterial } from './batcher.js';
+import { applyOutfit } from './outfits.js';
 
 export const GRAY = new THREE.MeshStandardMaterial({ color: 0x7f8286, roughness: 0.7, metalness: 0.0 });
 export const BLACK = new THREE.MeshStandardMaterial({ color: 0x111214, roughness: 0.35, metalness: 0.1 });
@@ -97,7 +98,7 @@ function partGeometry(def) {
  * towards a target pose supplied by the Brain. Damage and physiology live in Health.
  */
 export class Ragdoll {
-  constructor({ scene, physics, position, yaw = 0, name = 'Subject', armor = null, behavior = 'classic', zombie = false }) {
+  constructor({ scene, physics, position, yaw = 0, name = 'Subject', armor = null, behavior = 'classic', zombie = false, outfit = null }) {
     this.scene = scene;
     this.physics = physics;
     this.name = name;
@@ -220,6 +221,7 @@ export class Ragdoll {
     this.zombie = false;
     if (zombie) this.makeZombie(origin, yaw);
     else this.brain = this.behavior === 'v2' ? new BrainV2(this, origin, yaw) : new Brain(this, origin, yaw);
+    if (outfit) applyOutfit(this, outfit);
     this._unsub = physics.addProgram(this);    // the muscles (see physicsProgram and core/programs.js)
     // a settled corpse is put to sleep (see settle()); anything touching one wakes it
     this.asleep = false;
@@ -241,9 +243,10 @@ export class Ragdoll {
     h.undead = true; h.alive = true; h.infected = false; h.infection = 0;
     h.cardiacArrest = false; h.brainDeath = 0; h.noCirculationTime = 0; h.deathCause = '';
     for (const p of Object.values(this.parts)) {
-      setDrawMaterial(p.mesh, ZOMBIE_SKIN);
-      if (p.ball) setDrawMaterial(p.ball, ZOMBIE_JOINT);
+      setDrawMaterial(p.mesh, ZOMBIE_SKIN); p.mesh.userData.baseMat = ZOMBIE_SKIN;
+      if (p.ball) { setDrawMaterial(p.ball, ZOMBIE_JOINT); p.ball.userData.baseMat = ZOMBIE_JOINT; }
     }
+    if (this.outfit) applyOutfit(this, this.outfit);     // the clothes stay on
     if (!this.eyes) {
       this.eyes = [];
       for (const s of [-1, 1]) {
@@ -264,6 +267,7 @@ export class Ragdoll {
    */
   addArmor(kind) {
     if (this.armor[kind]) return;
+    if (kind === 'helmet' && this.outfitHat) this.outfitHat.visible = false;
     const M = ARMOR_MATERIALS;
     const hitMeshes = [], all = [];
     const mk = (geo, mat, part, hit = true, parent = null) => {
@@ -324,6 +328,7 @@ export class Ragdoll {
   removeArmor(kind) {
     const a = this.armor[kind];
     if (!a) return;
+    if (kind === 'helmet' && this.outfitHat) this.outfitHat.visible = true;
     for (const m of a.all) m.parent?.remove(m);
     delete this.armor[kind];
     this.meshesDirty = true;

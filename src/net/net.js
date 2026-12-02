@@ -14,6 +14,7 @@
 //
 // Part 1 of multiplayer: friends use the guns; the other items, the elevator and zombies going
 // after friends come next.
+import { cleanOutfit } from '../ragdoll/outfits.js';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { openRoom, joinRoom, cleanCode, errorText } from './transport.js';
@@ -356,7 +357,7 @@ export class Net {
       case 'press': { const b = g.buttons[r.i]; if (b) b.press(); break; }
       case 'spawn': {
         for (const s of r.list.slice(0, 10)) {
-          const rr = g.ragdolls.spawn(s.p, s.y, { armor: s.o?.armor || null, behavior: s.o?.behavior === 'v2' ? 'v2' : 'classic', zombie: !!s.o?.zombie });
+          const rr = g.ragdolls.spawn(s.p, s.y, { armor: s.o?.armor || null, behavior: s.o?.behavior === 'v2' ? 'v2' : 'classic', zombie: !!s.o?.zombie, outfit: cleanOutfit(s.o?.outfit) });
           if (s.fm && rr.brain) rr.brain.fearMul = s.fm;
         }
         g.audio.play('button');
@@ -611,6 +612,7 @@ export class Net {
     const armor = {};
     for (const [k, a] of Object.entries(r.armor || {})) armor[k] = { hp: a.hp, broken: !!a.broken, dropped: !!a.dropped };
     const rec = { t: 'r+', id: r.netId, n: r.name, z: !!r.zombie, b: r.behavior === 'v2' ? 'v2' : 'classic', a: armor, pose, yaw: +(r.heading?.() || 0).toFixed(3) };
+    if (r.outfit) rec.of = r.outfit;
     if (full) {
       rec.hs = healthSections(r.health);
       rec.hs.x = this.brainRecord(r);
@@ -1353,7 +1355,7 @@ export class Net {
     const P = rec.pose;
     const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest };
     const y = replica ? 0 : g.getMap().groundAt(P[0], P[2], P[1] + 0.3);
-    const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n });
+    const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n, outfit: cleanOutfit(rec.of) });
     if (replica) { r.netId = rec.id; r._netBuf = []; r.replica = true; }
     for (let i = 0; i < NPARTS; i++) {
       const b = r.parts[PARTS[i].name].body, j = i * 7;

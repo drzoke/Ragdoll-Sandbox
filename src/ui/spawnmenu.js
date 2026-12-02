@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { settings } from '../settings.js';
 import { WORLD } from '../world/world.js';
 import { VEHICLE_KINDS } from '../vehicle/models.js';
+import { PRESETS, PRESET_IDS, HAT_IDS, DEFAULT_CUSTOM, cleanOutfit, outfitFor } from '../ragdoll/outfits.js';
 
 const $ = (id) => document.getElementById(id);
 export const MAX_RAGDOLLS = 12;
@@ -60,6 +61,8 @@ export class SpawnMenu {
       where: settings.get('spawnWhere') || 'look',
       temper: settings.get('spawnTemper') || 'normal',
       behavior: settings.get('spawnBehavior') === 'v2' ? 'v2' : 'classic',
+      outfit: PRESET_IDS.includes(settings.get('spawnOutfit')) ? settings.get('spawnOutfit') : 'none',
+      custom: cleanOutfit(settings.get('spawnCustom')) || { ...DEFAULT_CUSTOM },
     };
     this.cat = 'all';
     const grid = $('spawn-grid');
@@ -67,6 +70,15 @@ export class SpawnMenu {
         <span class="key"></span><div class="pv"><div class="head">${HEADS[k.id]}</div></div><b>${k.name}</b><small>${k.type}</small></button>`).join('');
     $('spawn-cats').innerHTML = CATS.map(([id, label]) => `<button data-cat="${id}">${label}<span>${id === 'all' ? KINDS.length : KINDS.filter((k) => k.cat === id).length}</span></button>`).join('');
     this.el.addEventListener('click', (e) => this.onClick(e));
+    // the custom outfit's colour pickers (no re-render while picking)
+    this.el.addEventListener('input', (e) => {
+      const f = e.target.dataset?.col;
+      if (!f) return;
+      this.opts.custom[f] = e.target.value;
+      settings.set('spawnCustom', { ...this.opts.custom });
+      const sw = this.el.querySelector(`.outfit-chip[data-v="custom"] i`);
+      if (sw) sw.style.background = this.swatch(this.opts.custom);
+    });
     grid.addEventListener('dblclick', (e) => { const c = e.target.closest('[data-kind]'); if (c) { this.pick(c.dataset.kind); this.spawn(); this.close(); } });
     this.render();
   }
@@ -77,6 +89,13 @@ export class SpawnMenu {
     this.audio.unlock();
     if (b.dataset.kind) { this.pick(b.dataset.kind); return; }
     if (b.dataset.cat && b.closest('#spawn-cats')) { this.cat = b.dataset.cat; this.audio.play('click'); this.render(); return; }
+    if (b.dataset.hat || b.dataset.sleeves) {
+      if (b.dataset.hat) this.opts.custom.hat = b.dataset.hat; else this.opts.custom.sleeves = b.dataset.sleeves;
+      settings.set('spawnCustom', { ...this.opts.custom });
+      this.audio.play('click');
+      this.render();
+      return;
+    }
     if (b.dataset.opt) {
       const k = b.dataset.opt;
       if (k === 'helmet' || k === 'vest') this.opts[k] = !this.opts[k];
@@ -140,10 +159,29 @@ export class SpawnMenu {
         <div><h3>Armour</h3><div class="chips"><button data-opt="helmet" class="${o.helmet ? 'on' : ''}">Helmet</button><button data-opt="vest" class="${o.vest ? 'on' : ''}">Vest</button></div></div>
         ${human ? `<div><h3>Behaviour</h3>${seg('behavior', [['classic', 'Classic'], ['v2', 'V2 <i class="exp">experimental</i>']])}</div>` : ''}
         ${human && o.behavior === 'v2' ? `<div><h3>Temperament</h3>${seg('temper', [['brave', 'Brave'], ['normal', 'Normal'], ['timid', 'Timid']])}</div>` : ''}
+        <div class="sm-outfit"><h3>Outfit</h3><div class="chips outfits">${PRESET_IDS.map((id) => `<button data-opt="outfit" data-v="${id}" class="outfit-chip ${o.outfit === id ? 'on' : ''}"><i style="background:${this.swatchFor(id)}"></i>${id === 'none' ? 'None' : id === 'random' ? 'Random' : id === 'custom' ? 'Custom' : PRESETS[id].name}</button>`).join('')}</div>
+        ${o.outfit === 'custom' ? this.customHtml() : ''}</div>
       </div>
       <button id="sm-spawn" class="sm-go">Spawn ${many ? `${o.count} ` : ''}${noun}</button>
       <div class="sm-row"><button id="sm-clear">Remove everyone</button><button id="sm-clean">Clean up blood</button></div>
       <p class="note" id="sm-count">${nr} ragdoll${nr === 1 ? '' : 's'} and ${nz} zombie${nz === 1 ? '' : 's'} in the world (up to ${MAX_RAGDOLLS} in all).</p>`;
+  }
+
+  /** A little two-tone swatch (shirt over trousers) for an outfit's chip. */
+  swatch(of) { return of ? `linear-gradient(${of.shirt} 0 55%, ${of.pants} 55% 100%)` : 'linear-gradient(#8a8d91, #6b6e72)'; }
+  swatchFor(id) {
+    if (id === 'random') return 'conic-gradient(#e05252, #e0b852, #52e07a, #52a6e0, #a552e0, #e05252)';
+    if (id === 'custom') return this.swatch(this.opts.custom);
+    return this.swatch(PRESETS[id]);
+  }
+  customHtml() {
+    const c = this.opts.custom;
+    const col = (f, label) => `<label class="oc"><input type="color" data-col="${f}" value="${c[f]}"><span>${label}</span></label>`;
+    return `<div class="outfit-custom">
+      <div class="oc-row">${col('shirt', 'Shirt')}${col('pants', 'Trousers')}${col('shoes', 'Shoes')}${col('skin', 'Skin')}${col('hatColor', 'Hat')}</div>
+      <div class="oc-row"><span class="oc-l">Hat</span><div class="seg">${HAT_IDS.map(([id, l]) => `<button data-hat="${id}" class="${c.hat === id ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+      <div class="oc-row"><span class="oc-l">Sleeves</span><div class="seg"><button data-sleeves="long" class="${c.sleeves === 'long' ? 'on' : ''}">Long</button><button data-sleeves="short" class="${c.sleeves === 'short' ? 'on' : ''}">Short</button></div></div>
+    </div>`;
   }
 
   /** Is this spot clear of walls and props (with a margin), on the floor at height y? */
@@ -230,7 +268,7 @@ export class SpawnMenu {
       for (let j = 0; j < 12 && !this.free(p.x, a.y, p.z, 0.35); j++) p.addScaledVector(toward, 0.35);
       const y = WORLD.groundAt(p.x, p.z, a.y + 0.4);
       const yaw = Math.atan2(eye.x - p.x, eye.z - p.z) + (Math.random() - 0.5) * 0.3;
-      const opts = { armor: { helmet: o.helmet, vest: o.vest }, behavior: zombie ? 'classic' : o.behavior, zombie };
+      const opts = { armor: { helmet: o.helmet, vest: o.vest }, behavior: zombie ? 'classic' : o.behavior, zombie, outfit: outfitFor(o.outfit, o.custom) };
       const fear = !zombie && o.behavior === 'v2' ? TEMPER[o.temper] || 1 : 0;
       // multiplayer, as a friend: the host's game spawns them
       if (this.remoteSpawn) { spawned.push({ p: [p.x, y, p.z], y: yaw, o: opts, fm: fear }); continue; }
