@@ -90,6 +90,7 @@ function toolButtons(tool) {
     case 'Remington 870': return { fire: ['Fire', 'fire'], alt: ['Aim', 'aim', 'aim'], reload: ['Reload', 'reload'], inspect: ['Inspect', 'inspect'] };
     case 'Grenade': return { fire: ['Throw', 'throw'], alt: ['Lob', 'lob'] };
     case 'Machete': return { fire: ['Slash', 'slash'], alt: ['Stab', 'stab'] };
+    case 'Chainsaw': return { fire: ['Cut', 'slash'] };
     case 'Medkit': return { fire: ['Treat', 'medkit'], alt: ['Morphine', 'syringe'], reload: ['Blood', 'blood'] };
     case 'Defibrillator': return { fire: ['Shock', 'bolt'] };
     case 'Grab': return tool.held

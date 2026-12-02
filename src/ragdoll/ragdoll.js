@@ -479,7 +479,8 @@ export class Ragdoll {
   /** Detach a limb at its joint. Returns the list of parts that came off. */
   sever(partName) {
     const p = this.parts[partName];
-    if (!p.constraint || !this.health.parts[partName].attached) return [];
+    // (a piece that already came off can be cut up further: an arm off the top half of a body)
+    if (!p || !p.constraint || this.health.parts[partName].severed) return [];
     this.physics.world.removeConstraint(p.constraint);
     p.constraint = null;
     if (p.ball) p.ball.visible = false;

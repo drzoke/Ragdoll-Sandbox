@@ -448,7 +448,7 @@ export class UndeadMode {
   /** Melee, blunt hits and blasts: remember who did it (for the kill). */
   wrapHealth(r) {
     const h = r.health;
-    for (const f of ['punch', 'blunt', 'cut']) {
+    for (const f of ['punch', 'blunt', 'cut', 'saw']) {
       const orig = h[f];
       if (typeof orig !== 'function') continue;
       h[f] = function (...a) { r.lastBy = WORLD.actor || 0; return orig.apply(this, a); };

@@ -35,7 +35,7 @@ const MAX_PLAYERS = 6;
 const GUN_SOUND = { 'M1911': 'shot', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket', 'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'autoshotgun' };
 // what the host's game does that friends see, replayed on their copy (see Gore)
 const GORE_CALLS = ['spray', 'dust', 'bulletImpactWorld', 'bloodyImpactWorld', 'pelletSpatter', 'addBruise', 'bulletWound', 'bladeWound',
-  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood'];
+  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood', 'sawWound', 'snowHit', 'arrowStick'];
 const RAGDOLL_CALLS = ['sever', 'makeZombie', 'addArmor', 'removeArmor'];
 const NPARTS = PARTS.length;
 const SLEEPING = CANNON.Body.SLEEPING;
@@ -1382,7 +1382,7 @@ export class Net {
       const s = hp[def.name];
       if (!s || s.attached !== false || !def.parent) continue;
       const parentGone = hp[def.parent]?.attached === false;
-      if (!parentGone) severedTop.push(def.name);
+      if (s.severed || !parentGone) severedTop.push(def.name);
     }
     this.allowBodies = false;
     for (const name of rec.rem || []) {

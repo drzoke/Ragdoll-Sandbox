@@ -99,6 +99,55 @@ export class Audio {
     f.frequency.setTargetAtTime(260 + 380 * pitch, t, 0.06);
   }
 
+  /**
+   * A two-stroke engine that keeps running: the chainsaw (key 'saw') and the minigun's motor
+   * (key 'spin', a smooth whine). level 0..1 (0 = off), pitch ~0.5 idle .. 1.6 flat out, bite 0..1
+   * (the chain loaded in something: lower, rougher).
+   */
+  motor(key, level, pitch = 1, bite = 0) {
+    if (!this.ctx) return;
+    this.motors ??= {};
+    let n = this.motors[key];
+    if (!n) {
+      if (level <= 0.001) return;
+      const ctx = this.ctx;
+      const saw = key === 'saw';
+      const o1 = ctx.createOscillator(); o1.type = saw ? 'sawtooth' : 'triangle'; o1.frequency.value = 60;
+      const o2 = ctx.createOscillator(); o2.type = saw ? 'square' : 'sine'; o2.frequency.value = 120;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 30;
+      const lg = ctx.createGain(); lg.gain.value = 0;
+      const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 900; f.Q.value = saw ? 3 : 1;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const g2 = ctx.createGain(); g2.gain.value = saw ? 0.4 : 0.5;
+      // chain or barrels rattling: filtered noise
+      const ns = ctx.createBufferSource(); ns.buffer = this.noiseBuf; ns.loop = true;
+      const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = saw ? 2600 : 1800; nf.Q.value = 0.9;
+      const ng = ctx.createGain(); ng.gain.value = 0;
+      o1.connect(f); o2.connect(g2).connect(f); f.connect(g).connect(this.master);
+      ns.connect(nf).connect(ng).connect(this.master);
+      lfo.connect(lg).connect(g.gain);
+      o1.start(); o2.start(); lfo.start(); ns.start();
+      n = this.motors[key] = { o1, o2, f, g, lfo, lg, nf, ng, saw };
+    }
+    const t = this.ctx.currentTime;
+    if (n.saw) {
+      const base = 52 * pitch * (1 - bite * 0.22);
+      n.g.gain.setTargetAtTime(level * (0.09 + bite * 0.04), t, 0.05);
+      n.lg.gain.setTargetAtTime(level * 0.03, t, 0.05);
+      n.o1.frequency.setTargetAtTime(base, t, 0.06); n.o2.frequency.setTargetAtTime(base * 2.02, t, 0.06);
+      n.lfo.frequency.setTargetAtTime(base * 0.5, t, 0.06);
+      n.f.frequency.setTargetAtTime(500 + 1400 * pitch - bite * 300, t, 0.06);
+      n.ng.gain.setTargetAtTime(level * (0.015 + pitch * 0.025 + bite * 0.09), t, 0.05);
+      n.nf.frequency.setTargetAtTime(bite > 0.1 ? 900 + bite * 600 : 2600, t, 0.05);
+    } else {
+      n.g.gain.setTargetAtTime(level * 0.06, t, 0.08);
+      n.lg.gain.setTargetAtTime(0, t, 0.05);
+      n.o1.frequency.setTargetAtTime(90 + 520 * pitch, t, 0.1); n.o2.frequency.setTargetAtTime(180 + 1040 * pitch, t, 0.1);
+      n.f.frequency.setTargetAtTime(600 + 2400 * pitch, t, 0.1);
+      n.ng.gain.setTargetAtTime(level * pitch * 0.05, t, 0.08);
+    }
+  }
+
   /** Defibrillator charging whine: rises in pitch over dur seconds. Returns a stop() function. */
   charge(dur = 1.1) {
     if (!this.ctx) return () => {};
@@ -327,6 +376,30 @@ export class Audio {
       case 'glassHit': this._noise(t, 0.08, { type: 'highpass', freq: 3500, gain: 0.4, decay: 0.07 }); this._tone(t, 3200, 0.15, { gain: 0.04, type: 'triangle', endFreq: 3000 }); break;
       case 'ladder': { const f = 500 + Math.random() * 120; this._tone(t, f, 0.12, { gain: 0.07, type: 'triangle', endFreq: f * 0.9 }); this._noise(t, 0.05, { type: 'bandpass', freq: 1400, q: 3, gain: 0.25, decay: 0.04 }); break; }
       case 'hatch': this._noise(t, 0.3, { freq: 700, gain: 0.55, decay: 0.25 }); this._tone(t, 220, 0.3, { gain: 0.15, type: 'triangle', endFreq: 120 }); this._noise(t + 0.25, 0.1, { type: 'bandpass', freq: 1800, q: 3, gain: 0.3, decay: 0.08 }); break;
+      // ---- chainsaw, minigun, bow, snowballs ----
+      case 'sawStart':
+        for (let i = 0; i < 4; i++) this._noise(t + i * 0.09, 0.07, { type: 'bandpass', freq: 500 + i * 120, q: 1.5, gain: 0.5, decay: 0.06 });
+        this._tone(t + 0.35, 40, 0.4, { gain: 0.35, type: 'sawtooth', endFreq: 70 });
+        this._noise(t + 0.35, 0.4, { freq: 900, gain: 0.3, decay: 0.35 });
+        break;
+      case 'sawBone': this._noise(t, 0.09, { type: 'bandpass', freq: 3200 + Math.random() * 800, q: 3, gain: 0.35, decay: 0.08 }); break;
+      case 'minigun':
+        this._noise(t, 0.12, { freq: 5200, gain: 0.7, decay: 0.09, toReverb: true });
+        this._tone(t, 150, 0.08, { gain: 0.5, endFreq: 50 });
+        break;
+      case 'spinUp': this._tone(t, 120, 0.7, { gain: 0.08, type: 'triangle', endFreq: 620 }); break;
+      case 'spinDown': this._tone(t, 620, 1.2, { gain: 0.07, type: 'triangle', endFreq: 90 }); break;
+      case 'bowDraw': this._noise(t, 0.6, { type: 'bandpass', freq: 420, q: 4, gain: 0.25, attack: 0.3, decay: 0.55 }); this._tone(t, 160, 0.5, { gain: 0.05, type: 'triangle', endFreq: 120 }); break;
+      case 'bowShoot':
+        this._tone(t, 110, 0.25, { gain: 0.4, type: 'triangle', endFreq: 70 });
+        this._noise(t, 0.12, { type: 'bandpass', freq: 900, q: 1.2, gain: 0.55, decay: 0.1 });
+        this._noise(t + 0.03, 0.3, { type: 'bandpass', freq: 2400, q: 1, gain: 0.2, attack: 0.05, decay: 0.25 });
+        break;
+      case 'arrowHit': this._noise(t, 0.08, { type: 'bandpass', freq: 1200, q: 2, gain: 0.6, decay: 0.07 }); this._tone(t, 220, 0.18, { gain: 0.12, type: 'triangle', endFreq: 160 }); break;
+      case 'arrowFlesh': this._noise(t, 0.1, { freq: 650, gain: 0.75, decay: 0.09 }); this._tone(t, 95, 0.1, { gain: 0.35, endFreq: 55 }); break;
+      case 'snowThrow': this._noise(t, 0.18, { type: 'bandpass', freq: 900, q: 1, gain: 0.3, attack: 0.04, decay: 0.15 }); break;
+      case 'snowHit': this._noise(t, 0.16, { type: 'lowpass', freq: 1400, gain: 0.55, decay: 0.14 }); this._noise(t, 0.06, { type: 'highpass', freq: 3000, gain: 0.25, decay: 0.05 }); break;
+      case 'snowPack': this._noise(t, 0.22, { type: 'bandpass', freq: 1800, q: 1.5, gain: 0.22, attack: 0.05, decay: 0.2 }); break;
       case 'slideDoor': this._noise(t, 0.8, { type: 'bandpass', freq: 900, q: 1, gain: 0.16, attack: 0.1, decay: 0.75 }); break;
     }
   }

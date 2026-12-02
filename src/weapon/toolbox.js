@@ -19,6 +19,7 @@ export const ICONS = {
   'Submachine Gun': `<svg viewBox="0 0 64 40"><path d="M8 13h36v2h12v3H44v4H30l-2 3h-5l-2 9h-6l2-9h-3l-2-1H8z" fill="currentColor"/><rect x="29" y="20" width="5" height="14" fill="currentColor" opacity=".75"/><path d="M8 15H2v6h6" stroke="currentColor" stroke-width="2" fill="none"/></svg>`,
   'Combat Shotgun': `<svg viewBox="0 0 64 40"><path d="M2 15h12v-2h22v-1h4v1h22v3H40v5H34l-2 3h-6l-3 9h-6l2-9h-3l-4 2H8l-3 3H2z" fill="currentColor"/><rect x="31" y="20" width="7" height="8" fill="currentColor" opacity=".75"/></svg>`,
   'Proximity Mine': `<svg viewBox="0 0 64 40"><ellipse cx="32" cy="26" rx="22" ry="8" fill="currentColor"/><rect x="10" y="18" width="44" height="8" fill="currentColor"/><ellipse cx="32" cy="18" rx="22" ry="7" fill="currentColor" opacity=".75"/><ellipse cx="32" cy="17" rx="9" ry="3" fill="#000" fill-opacity=".35"/><circle cx="48" cy="16" r="2" fill="#5f5"/></svg>`,
+  Chainsaw: `<svg viewBox="0 0 64 40"><rect x="4" y="12" width="22" height="17" rx="4" fill="currentColor"/><path d="M6 12c0-6 8-8 14-7" stroke="currentColor" stroke-width="3" fill="none"/><rect x="25" y="16" width="36" height="9" rx="4.5" fill="currentColor" opacity=".8"/><path d="M27 15h33M27 26h33" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 2"/><rect x="2" y="26" width="9" height="8" rx="2" fill="currentColor" opacity=".75"/></svg>`,
   'Sentry Gun': `<svg viewBox="0 0 64 40"><rect x="20" y="8" width="20" height="12" rx="2" fill="currentColor"/><path d="M40 11h20v2H40zM40 15h20v2H40z" fill="currentColor"/><rect x="27" y="20" width="6" height="6" fill="currentColor"/><path d="M30 26L18 38M30 26l12 12M30 26v12" stroke="currentColor" stroke-width="3"/></svg>`,
 };
 const INFO = {
@@ -36,6 +37,7 @@ const INFO = {
   'Combat Shotgun': { category: 'weapons', type: 'Shotgun', text: 'Semi-automatic 12 gauge with an 8-shell box magazine: one shot per click, no pumping. VS Undead only.' },
   'Proximity Mine': { category: 'weapons', type: 'Explosive', text: 'Put it down on the ground in front of you. A second later it arms, and it goes off when a zombie steps near. Shooting it sets it off too. VS Undead only.' },
   'Sentry Gun': { category: 'tools', type: 'Gadget', text: 'Set it up on the ground and it turns to shoot every zombie it can see, aiming for the head. 180 rounds, then it packs up. VS Undead only.' },
+  Chainsaw: { category: 'weapons', type: 'Melee', text: 'A running chainsaw. Hold left click to rev it and push it in: it cuts into whatever the chain touches, right where it touches, and keeps going until it is through. Near a joint it takes off what is below it (a hand, a forearm, a whole arm), on the neck it takes the head, and on the body it cuts the torso in two at the waist or under the ribs, and the organs fall out. Sparks on armour until the plate gives.' },
   Grab: { category: 'tools', type: 'Tool', text: 'Picks up ragdolls and loose body parts from a distance. Right click grabs or drops, left click throws. Swing them into things to break bones.' },
 };
 const CATEGORIES = [['all', 'All'], ['weapons', 'Weapons'], ['medical', 'Medical'], ['tools', 'Tools']];
