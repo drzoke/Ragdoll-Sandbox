@@ -32,10 +32,10 @@ const STATE_HZ = 30;         // friend -> host: own movement
 const HEALTH_HZ = 5;         // host -> friends: health
 const DELAY = 110;           // ms friends see the world behind the host (smooths between updates)
 const MAX_PLAYERS = 6;
-const GUN_SOUND = { 'M1911': 'shot', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket', 'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'autoshotgun' };
+const GUN_SOUND = { 'M1911': 'shot', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket', 'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'autoshotgun', 'Minigun': 'minigun', 'Bow': 'bowShoot', 'Snowball': 'snowThrow' };
 // what the host's game does that friends see, replayed on their copy (see Gore)
 const GORE_CALLS = ['spray', 'dust', 'bulletImpactWorld', 'bloodyImpactWorld', 'pelletSpatter', 'addBruise', 'bulletWound', 'bladeWound',
-  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood', 'sawWound', 'snowHit', 'arrowStick'];
+  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood', 'sawWound'];
 const RAGDOLL_CALLS = ['sever', 'makeZombie', 'addArmor', 'removeArmor'];
 const NPARTS = PARTS.length;
 const SLEEPING = CANNON.Body.SLEEPING;
@@ -735,7 +735,7 @@ export class Net {
         }
         const m = visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null;
         self.emit({ t: 'shot', p: owner, w, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m,
-          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd } });
+          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy } });
       }
       return res;
     };
@@ -798,7 +798,7 @@ export class Net {
         let gid = 0;
         if (opts.shot) gid = opts.shot.netGroup ??= ++self.shotGroups;
         self.fireOut.push({ o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m: visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null, g: gid,
-          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize } });
+          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball } });
       }
       return fire.call(this, origin, dir, visualFrom, { ...opts, ghost: self.guest || opts.ghost, mine: self.guest && !opts.replay });
     };

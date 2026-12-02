@@ -196,13 +196,13 @@ export function buildBow() {
   const _a = new THREE.Vector3(), _b = new THREE.Vector3();
   const bow = {
     root, limbs, string, nock, arrowRest, materials: M, draw: 0,
-    setDraw(k) {
+    setDraw(k, pull = 0.5) {
       this.draw = k;
-      for (const l of limbs) l.pivot.rotation.x = -l.s * k * 0.28;
+      for (const l of limbs) l.pivot.rotation.x = l.s * k * 0.22;
       root.updateMatrixWorld(true);
       limbs[0].tip.getWorldPosition(_a); limbs[1].tip.getWorldPosition(_b);
       root.worldToLocal(_a); root.worldToLocal(_b);
-      nock.position.set(0, 0.01, 0.09 + k * 0.5);
+      nock.position.set(0, 0.01, 0.09 + k * pull);
       const p = string.geometry.attributes.position;
       p.setXYZ(0, _a.x, _a.y, _a.z); p.setXYZ(1, nock.position.x, nock.position.y, nock.position.z); p.setXYZ(2, _b.x, _b.y, _b.z);
       p.needsUpdate = true;

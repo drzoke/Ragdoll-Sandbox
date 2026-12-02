@@ -12,7 +12,7 @@ import { AMMO } from './ammo.js';
 const BOX = 300;              // rounds in the ammo box
 const RPM = 1500;             // once the barrels are up to speed
 const SPIN_UP = 0.55;         // s from standing to firing speed
-const HIP = [0.16, -0.27, -0.42];
+const HIP = [0.16, -0.3, -0.44];
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _h = new THREE.Vector3();
 
 /**
@@ -28,13 +28,14 @@ export class Minigun {
     this.scene = vm.scene; this.camera = vm.camera;
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);
     this.gun = buildMinigun();
+    this.gun.root.scale.setScalar(0.9);
     this.pivot.add(this.gun.root);
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: muzzleFlashTexture(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
     this.flash.scale.setScalar(0.16); this.flash.visible = false;
     this.gun.muzzle.add(this.flash);
     this.flashLightVM = new THREE.PointLight(0xffb060, 0, 1.8, 2); this.scene.add(this.flashLightVM);
     this.worldFlash = new THREE.PointLight(0xffa850, 0, 12, 2); mainScene.add(this.worldFlash);
-    this.arms = new BlockArms(this.scene, { handSize: 0.06, shoulderRight: [0.3, -0.46, 0.02], shoulderLeft: [-0.22, -0.42, -0.05] });
+    this.arms = new BlockArms(this.scene, { handSize: 0.052, shoulderRight: [0.32, -0.5, 0.1], shoulderLeft: [-0.34, -0.5, 0.0] });
     this.casings = new Casings(mainScene, null, audio, { build: () => buildSmallCasing(0.05, 0.0048), rest: 0.005 });
     this.raise = 0; this.drawing = true;
     this.spin = 0;             // barrel speed 0..1

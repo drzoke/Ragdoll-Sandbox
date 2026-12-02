@@ -604,6 +604,7 @@ export class Ragdoll {
 
   dispose() {
     this.removed = true;
+    this.env?.onDispose?.(this);
     this._unsub();
     for (const p of Object.values(this.parts)) {
       if (p.constraint) this.physics.world.removeConstraint(p.constraint);

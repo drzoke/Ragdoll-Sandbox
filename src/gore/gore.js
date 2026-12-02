@@ -305,6 +305,20 @@ export class Gore {
   }
 
   /** Metal on metal / concrete: a few short-lived bright sparks. */
+  /** A snowball bursting: a puff of powder and a few lumps falling off. */
+  snowPuff(point, normal, dir) {
+    const p = this.particles;
+    for (let i = 0; i < 22; i++) {
+      const s = rand(0.5, 2.2);
+      p.spawn(point.x, point.y, point.z, (normal.x - dir.x * 0.3 + rand(-0.7, 0.7)) * s, (normal.y + rand(-0.1, 0.8)) * s, (normal.z - dir.z * 0.3 + rand(-0.7, 0.7)) * s,
+        { size: rand(0.05, 0.11), life: rand(0.6, 1.1), color: [1.25, 1.3, 1.38], kind: 1 });
+    }
+    for (let i = 0; i < 14; i++) {
+      p.spawn(point.x, point.y, point.z, normal.x * 1.2 + rand(-1, 1), normal.y * 1.2 + rand(0, 1.5), normal.z * 1.2 + rand(-1, 1),
+        { size: rand(0.012, 0.022), life: 0.8, color: [1.3, 1.35, 1.42], kind: 2 });
+    }
+  }
+
   sparks(point, normal, count = 8) {
     for (let i = 0; i < count; i++) {
       const s = rand(1.5, 4.5);

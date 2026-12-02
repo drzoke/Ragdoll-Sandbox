@@ -19,6 +19,9 @@ import { Musket } from './weapon/musket.js';
 import { Fists } from './weapon/fists.js';
 import { Machete } from './weapon/machete.js';
 import { Chainsaw } from './weapon/chainsaw.js';
+import { Minigun } from './weapon/minigun.js';
+import { Bow } from './weapon/bow.js';
+import { SnowballTool } from './weapon/snowball.js';
 import { Medkit } from './weapon/medkit.js';
 import { Defibrillator } from './weapon/defib.js';
 import { SpawnMenu } from './ui/spawnmenu.js';
@@ -144,7 +147,7 @@ makeButtons();
 
 function cleanUp(silent = false) {
   if (grab.held?.kind === 'gib') grab.release();
-  gore.clear(); ballistics.clear(); explosives.clear(); pistol.casings.clear(); shotgun.hulls.clear(); sniper.casings.clear(); musket.smoke.clear();
+  gore.clear(); ballistics.clear(); explosives.clear(); pistol.casings.clear(); shotgun.hulls.clear(); sniper.casings.clear(); musket.smoke.clear(); minigun.casings.clear();
   map.onCleanUp?.();   // e.g. broken windows go back in
   if (title) title.dirty = true;   // the title screen's blood went too: rebuild it next time
   if (!silent) hud.toast('Cleaned up');
@@ -160,6 +163,8 @@ function removeAllRagdolls() {
 
 await stage(0.8, 'Loading weapons');
 const ballistics = new Ballistics({ scene, ragdolls, gore, map, buttons, audio, hud });
+ballistics.physics = physics;
+ragdolls.onDispose = (r) => ballistics.dropPins(r);
 const pistol = new Pistol({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
   onFire: (o, d, muzzle) => ballistics.fire(o, d, muzzle),
@@ -212,7 +217,8 @@ const gadgets = new Gadgets({ scene, map, ragdolls, audio });
 gadgets.explosives = explosives; gadgets.ballistics = ballistics;
 const placeOpts = { mainCamera: camera, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
 const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('sentry', placeOpts);
-for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun, sniper, musket]) t.say = (text) => hud.toast(text);
+const minigun = new Minigun(autoOpts), bow = new Bow(autoOpts), snowball = new SnowballTool(autoOpts);
+for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
 trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); trackMaterials(ZOMBIE_SKIN, { grime: false }); trackMaterials(ZOMBIE_JOINT, { grime: false });
@@ -220,13 +226,13 @@ trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterial
 trackMaterials(explosives.template.root);
 for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
 for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
-trackMaterials(machete.model.root); trackMaterials(chainsaw.model.root); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
+trackMaterials(machete.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
 for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -777,7 +783,7 @@ function updatePlayerInfo() {
   const t = toolbox.active, out = t.raise > 0.6 && !vehicles.driving;
   playerInfo.pos.copy(player.pos);
   playerInfo.alive = !vitals.dead;
-  playerInfo.armed = out && (t === pistol || t === shotgun || t === sniper || t === musket || t === machete || t === chainsaw || t === grenade || t instanceof AutoGun);
+  playerInfo.armed = out && (t === pistol || t === shotgun || t === sniper || t === musket || t === machete || t === chainsaw || t === grenade || t === minigun || t === bow || t instanceof AutoGun);
   playerInfo.melee = out && (t === machete || t === fists || t === chainsaw);
   playerInfo.aimedAt = lookedRagdoll;
   ragdolls.player = playerInfo;
@@ -1034,4 +1040,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, chainsaw, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, chainsaw, minigun, bow, snowball, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

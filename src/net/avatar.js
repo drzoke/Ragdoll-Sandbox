@@ -20,6 +20,7 @@ const HOLD = {
   'Fists': 'fists', 'M1911': 'pistol', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket',
   'Grenade': 'grenade', 'Grab': 'gadget', 'Machete': 'machete', 'Medkit': 'medkit', 'Defibrillator': 'defib',
   'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'shotgun', 'Proximity Mine': 'grenade', 'Sentry Gun': 'medkit',
+  'Chainsaw': 'chainsaw', 'Minigun': 'minigun', 'Bow': 'bow', 'Snowball': 'snowball',
 };
 
 const S = 0.965;      // a little smaller than a ragdoll, so the eyes sit at the player's eye height
@@ -81,6 +82,8 @@ function shared() {
       red: new THREE.MeshStandardMaterial({ color: 0xb3262c, roughness: 0.6 }),
       steel: new THREE.MeshStandardMaterial({ color: 0xb9bec4, roughness: 0.3, metalness: 0.85 }),
       glow: new THREE.MeshStandardMaterial({ color: 0x8fd0ff, emissive: 0x4fa3ff, emissiveIntensity: 1.5 }),
+      orange: new THREE.MeshStandardMaterial({ color: 0xd2661c, roughness: 0.55 }),
+      snow: new THREE.MeshStandardMaterial({ color: 0xf2f5fa, roughness: 0.95 }),
     },
   };
   return G;
@@ -233,6 +236,23 @@ export class Avatar {
     item('gadget', (g) => { g.position.set(-0.1, -0.16, 0.4); part(g, geo.box, mat.metal, 0, 0, 0, 0.08, 0.08, 0.3); part(g, geo.ball, mat.glow, 0, 0, 0.17, 0.7, 0.7, 0.7); hands(g, [0, -0.05, -0.06]); });
     item('machete', (g) => { g.position.set(-0.2, -0.3, 0.28); part(g, geo.box, mat.boots, 0, 0, 0, 0.03, 0.035, 0.13); part(g, geo.blade, mat.steel, 0, 0.01, 0.29); hands(g, [0, 0, 0]); });
     item('medkit', (g) => { g.position.set(0, -0.32, 0.34); part(g, geo.box, mat.red, 0, 0, 0, 0.2, 0.14, 0.08); hands(g, [-0.1, 0, 0], [0.1, 0, 0]); });
+    item('chainsaw', (g) => {
+      g.position.set(-0.12, -0.24, 0.24); hands(g, [0, 0.02, -0.12], [0.05, 0.1, 0.0]);
+      part(g, geo.box, mat.orange, 0, 0, 0, 0.12, 0.14, 0.26); part(g, geo.box, mat.steel, 0.04, 0, 0.36, 0.012, 0.07, 0.5);
+      part(g, geo.box, mat.boots, 0, 0.1, -0.02, 0.03, 0.03, 0.2);
+    });
+    item('minigun', (g) => {
+      g.position.set(-0.13, -0.22, 0.1); hands(g, [0, -0.02, -0.04], [0, 0.1, 0.12]);
+      part(g, geo.box, mat.metal, 0, 0, 0.08, 0.14, 0.14, 0.3);
+      for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; part(g, geo.barrel, mat.metal, Math.cos(a) * 0.035, Math.sin(a) * 0.035, 0.5, 1, 1, 0.55); }
+      g.userData.muzzle = new THREE.Vector3(0, 0, 0.78);
+    });
+    item('bow', (g) => {
+      g.position.set(0, -0.05, 0.5); hands(g, [0, 0, -0.32], [0, 0, 0]);
+      part(g, geo.box, mat.wood, 0, 0.27, -0.03, 0.02, 0.5, 0.025, 0.12); part(g, geo.box, mat.wood, 0, -0.27, -0.03, 0.02, 0.5, 0.025, -0.12);
+      part(g, geo.barrel, mat.wood, 0, 0, 0.05, 0.4, 0.4, 0.7);
+    });
+    item('snowball', (g) => { g.position.set(-0.2, -0.3, 0.3); part(g, geo.ball, mat.snow, 0, 0, 0, 1.25, 1.25, 1.25); hands(g, [0, -0.01, -0.02]); });
     item('defib', (g) => { g.position.set(0, -0.3, 0.36); part(g, geo.box, mat.boots, -0.1, 0, 0, 0.07, 0.1, 0.12); part(g, geo.box, mat.boots, 0.1, 0, 0, 0.07, 0.1, 0.12); hands(g, [-0.1, -0.02, 0], [0.1, -0.02, 0]); });
     this.flash = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 }));
     this.flash.scale.setScalar(0.35);

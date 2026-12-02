@@ -3,6 +3,7 @@ import * as CANNON from 'cannon-es';
 import { CONFIG } from '../config.js';
 import { settings } from '../settings.js';
 import { clamp } from '../core/util.js';
+import { buildArrow, snowballGeometry, SNOW_MAT } from './modelsNew.js';
 
 const W = CONFIG.weapon;
 const _dir = new THREE.Vector3();
@@ -27,7 +28,9 @@ const glowMat = new THREE.SpriteMaterial({ map: glowTex, transparent: true, dept
 const tracerGeo = new THREE.CylinderGeometry(0.008, 0.0025, 1, 6, 1, true).translate(0, -0.5, 0); // head at origin, tail at -Y
 const slugGeo = new THREE.CapsuleGeometry(0.0075, 0.012, 3, 8);
 const slugMat = new THREE.MeshStandardMaterial({ color: 0xb87333, metalness: 0.9, roughness: 0.3, emissive: 0x331100 });
-const UP = new THREE.Vector3(0, 1, 0);
+const UP = new THREE.Vector3(0, 1, 0), BACK = new THREE.Vector3(0, 0, -1);
+const MAX_STUCK = 60;   // arrows left sticking out of things
+const _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 
 /**
  * Bullets are real projectiles (≈260 m/s, .45 ACP): they travel, drop a little, can be watched in
@@ -107,7 +110,20 @@ export class Ballistics {
     // ghost: only the tracer (a friend's copy of the host's game in multiplayer: the host works out the hits)
     const ghost = !!(opts.ghost || this.ghostAll);
     // a gunshot scares every ragdoll in earshot (once per shotgun shot)
-    if (!ghost && !fragment && !this.silent && !(shot && shot.alerted)) { if (shot) shot.alerted = true; this.ragdolls.alert(origin, 32, 0.13, 'shot'); }
+    const arrow = !!opts.arrow, snow = !!opts.snowball;
+    if (!ghost && !fragment && !this.silent && !arrow && !snow && !(shot && shot.alerted)) { if (shot) shot.alerted = true; this.ragdolls.alert(origin, 32, 0.13, 'shot'); }
+    if (arrow || snow) {
+      // an arrow or a snowball: a real object flying (no tracer)
+      const obj = arrow ? buildArrow() : new THREE.Mesh(snowballGeometry(), SNOW_MAT);
+      obj.castShadow = true;
+      this.scene.add(obj);
+      this.bullets.push({
+        pos: origin.clone(), vel: dir.clone().multiplyScalar(speed), energy, impulse, pellet: false, fragment: false, shot: null, range, life, size, traveled: 0, age: 0, bloody: 0,
+        skip: new Set(), offset: visualFrom ? visualFrom.clone().sub(origin) : new THREE.Vector3(), tracer: obj, slug: null, dead: false,
+        ghost, mine: !!opts.mine, owner: opts.owner || 0, bot: false, arrow, snow, spin: Math.random() * 6,
+      });
+      return;
+    }
     const tracer = new THREE.Mesh(tracerGeo, tracerMat);
     tracer.frustumCulled = false;
     const slug = new THREE.Mesh(slugGeo, slugMat);
@@ -135,6 +151,7 @@ export class Ballistics {
 
   /** dt = world (time-scaled) seconds, realDt = wall-clock seconds (for streak length). */
   update(dt, realDt) {
+    this.updatePins();
     const statics = this.bullets.length ? this.staticTargets() : null;
     for (const b of this.bullets) {
       if (b.dead) continue;
@@ -153,8 +170,8 @@ export class Ballistics {
         b.pos.copy(hit.point);
         b.traveled += hit.distance;
         remaining -= hit.distance;
-        const exit = b.ghost ? this.ghostHit(b, hit, _dir) : this.processHit(b, hit, _dir.clone());
-        if (!exit) { b.dead = true; break; }
+        const exit = b.snow ? this.snowHit(b, hit, _dir.clone()) : b.ghost ? this.ghostHit(b, hit, _dir) : this.processHit(b, hit, _dir.clone());
+        if (!exit) { if (b.arrow) this.stickArrow(b, hit, _dir.clone()); b.dead = true; break; }
         // penetrated: continue from the exit point with what energy is left
         remaining = Math.max(0, remaining - exit.distanceTo(b.pos));
         b.pos.copy(exit);
@@ -168,6 +185,13 @@ export class Ballistics {
   }
 
   updateVisual(b, realDt) {
+    if (b.arrow || b.snow) {
+      const fade = Math.max(0, 1 - b.traveled / 4);
+      b.tracer.position.copy(b.pos).addScaledVector(b.offset, fade);
+      if (b.arrow) b.tracer.quaternion.setFromUnitVectors(BACK, _dir.copy(b.vel).normalize());
+      else b.tracer.rotation.set(b.age * 9 + b.spin, b.age * 5, 0);
+      return;
+    }
     // Tracer starts at the muzzle and converges onto the true path over the first few metres.
     const fade = Math.max(0, 1 - b.traveled / 6);
     const head = b.pos.clone().addScaledVector(b.offset, fade);
@@ -315,7 +339,8 @@ export class Ballistics {
       const inv = part.group.quaternion.clone().invert();
       const localEntry = hit.point.clone().sub(part.group.position).applyQuaternion(inv);
       const localDir = dir.clone().applyQuaternion(inv);
-      const res = r.health.bulletHit(partName, localEntry, localDir, energy, { dismember: settings.get('dismemberment') });
+      const res = r.health.bulletHit(partName, localEntry, localDir, energy, { dismember: settings.get('dismemberment') && !b.arrow });
+      if (b.arrow) { res.explode = false; res.dismember = false; res.opened = false; res.exit = false; }
       r.lastBy = b.owner || 0;
       this.onRagdollHit?.(r, b, res, partName);
       if (b.pellet && b.shot && b.traveled < this.pointBlankRange) this.pointBlank(r, partName, part, b.shot, res);
@@ -332,7 +357,7 @@ export class Ballistics {
       }
       b.bloody = 1;
       this.sound(res.bones.length ? 'bone' : 'flesh');
-      if (b.size >= 0.9 || b.pellet) this.marker(b, res.organs.length > 0 || res.vessels.length > 0);
+      if (b.size >= 0.9 || b.pellet || b.arrow) this.marker(b, res.organs.length > 0 || res.vessels.length > 0);
       if (!b.owner) this.lastTarget = r;
       if (res.explode) {
         this.gore.explodePart(r, partName, dir);
@@ -381,9 +406,122 @@ export class Ballistics {
     const n = hit.face ? hit.face.normal.clone().transformDirection(obj.matrixWorld) : new THREE.Vector3(0, 1, 0);
     this.gore.bulletImpactWorld(hit.point, n);
     if (b.bloody) this.gore.bloodyImpactWorld(hit.point, n, dir, b.pellet ? 0.6 : 1);
-    this.sound('concrete');
+    if (!b.arrow) this.sound('concrete');
     return null;
   }
 
-  clear() { for (const b of this.bullets) this.scene.remove(b.tracer); this.bullets = []; }
+  /**
+   * A snowball: no wound, only a shove (and now and then it knocks someone over), and a puff of
+   * snow wherever it lands. Same on every screen (the shove is the host's).
+   */
+  snowHit(b, hit, dir) {
+    const ud = hit.object.userData;
+    const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
+    this.gore.snowPuff?.(hit.point, n, dir);
+    this.sound('snowHit');
+    if (b.ghost) { if (ud.ragdoll && b.mine) this.lastTarget = ud.ragdoll; return null; }
+    if (ud.ragdoll) {
+      const r = ud.ragdoll, part = r.parts[ud.part];
+      if (!part || part.removed) return null;
+      r.hitImpulse(ud.part, hit.point, dir, b.impulse);
+      r.wake?.();
+      if (!b.owner) this.lastTarget = r;
+      const head = ud.part === 'head';
+      if (r.brain?.state === 'stand' && Math.random() < (head ? 0.35 : 0.1)) r.brain.fall();
+      else r.brain?.flinch?.(ud.part, dir);
+      this.marker(b, false);
+      return null;
+    }
+    if (ud.brute) { ud.brute.fight?.onSnow?.(b, hit, dir); return null; }
+    if (ud.button) { ud.button.press(); return null; }
+    if (ud.gib) { ud.gib.body.applyImpulse(new CANNON.Vec3(dir.x * 0.8, dir.y * 0.8 + 0.3, dir.z * 0.8)); return null; }
+    return null;
+  }
+
+  /**
+   * An arrow stays where it went in: in the body part (it moves with it), or in the wall. A strong
+   * shot through an arm or a leg with a wall right behind it pins that limb to the wall.
+   */
+  stickArrow(b, hit, dir) {
+    const ud = hit.object.userData;
+    const stuck = this.stuck || (this.stuck = []);
+    let parent = null, pos = null, q = null;
+    if (ud.ragdoll && !ud.armor) {
+      const r = ud.ragdoll, part = r.parts[ud.part];
+      if (!part || part.removed || r.removed) return;
+      parent = part.group;
+      _q.copy(part.group.quaternion).invert();
+      // it goes in a hand's width or so
+      const depth = 0.05 + Math.min(0.12, b.energy * 0.12);
+      // the arrow's origin is its nock end: the tip goes `depth` past the entry point
+      pos = hit.point.clone().addScaledVector(dir, depth - 0.75).sub(part.group.position).applyQuaternion(_q);
+      q = new THREE.Quaternion().setFromUnitVectors(BACK, dir.clone().applyQuaternion(_q));
+      if (!b.ghost && b.energy > 0.55) this.pinToWall(r, ud.part, part, hit.point, dir);
+    } else if (!ud.ragdoll && !ud.brute && !ud.gib && !ud.grenade && !ud.vehicle && !ud.metal && !ud.glass && !ud.button && !ud.armor) {
+      parent = this.scene;
+      pos = hit.point.clone().addScaledVector(dir, 0.06 + Math.min(0.1, b.energy * 0.1) - 0.75);
+      q = new THREE.Quaternion().setFromUnitVectors(BACK, dir);
+      this.audio.play('arrowHit');
+    }
+    if (!parent) { if (ud.armor || ud.metal || ud.vehicle) this.sound('clink'); return; }
+    const a = buildArrow();
+    a.position.copy(pos); a.quaternion.copy(q);
+    a.userData.disposable = false;
+    parent.add(a);
+    stuck.push(a);
+    while (stuck.length > MAX_STUCK) stuck.shift().removeFromParent();
+  }
+
+  /** The host's game: a limb shot through into a wall close behind stays pinned there. */
+  pinToWall(r, partName, part, point, dir) {
+    if (/^(pelvis|abdomen|chest)$/.test(partName)) return;
+    this.raycaster.set(point, dir); this.raycaster.far = 0.45;
+    const wall = this.raycaster.intersectObjects(this.map.solidMeshes, false)[0];
+    if (!wall) return;
+    const pins = this.pins || (this.pins = []);
+    if (pins.filter((p) => p.r === r).length >= 2) return;
+    const b = part.body;
+    _q.set(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).invert();
+    const local = point.clone().sub(_dir.set(b.position.x, b.position.y, b.position.z)).applyQuaternion(_q);
+    const anchor = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC, collisionFilterGroup: 0, collisionFilterMask: 0 });
+    const at = wall.point.clone().addScaledVector(dir, -0.04);
+    anchor.position.set(at.x, at.y, at.z);
+    const world = this.physics.world;
+    world.addBody(anchor);
+    const joint = new CANNON.PointToPointConstraint(anchor, new CANNON.Vec3(0, 0, 0), b, new CANNON.Vec3(local.x, local.y, local.z), 900);
+    joint.collideConnected = true; joint.skipCollide = true;
+    world.addConstraint(joint);
+    pins.push({ r, part, anchor, joint });
+    r.wake?.();
+    r.health.log(`${partName.replace(/[LR]$/, '').replace(/([A-Z])/g, ' $1').toLowerCase()} pinned to the wall`, 'warn');
+  }
+
+  /** A ragdoll is going away: let go of its pins first. */
+  dropPins(r) {
+    if (!this.pins?.length) return;
+    this.pins = this.pins.filter((p) => {
+      if (p.r !== r) return true;
+      this.physics.world.removeConstraint(p.joint); this.physics.world.removeBody(p.anchor);
+      return false;
+    });
+  }
+
+  /** Pins let go when their ragdoll or limb is gone. */
+  updatePins() {
+    if (!this.pins?.length) return;
+    this.pins = this.pins.filter((p) => {
+      if (!p.r.removed && !p.part.removed && !p.r.hidden) return true;
+      this.physics.world.removeConstraint(p.joint); this.physics.world.removeBody(p.anchor);
+      return false;
+    });
+  }
+
+  clearStuck() {
+    for (const a of this.stuck || []) a.removeFromParent();
+    this.stuck = [];
+    for (const p of this.pins || []) { this.physics.world.removeConstraint(p.joint); this.physics.world.removeBody(p.anchor); }
+    this.pins = [];
+  }
+
+  clear() { for (const b of this.bullets) this.scene.remove(b.tracer); this.bullets = []; this.clearStuck(); }
 }
