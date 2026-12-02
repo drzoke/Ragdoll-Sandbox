@@ -4,6 +4,7 @@ import { CONFIG } from '../config.js';
 import { settings } from '../settings.js';
 import { clamp } from '../core/util.js';
 import { buildArrow, snowballGeometry, SNOW_MAT } from './modelsNew.js';
+import { batch } from '../ragdoll/batcher.js';
 
 const W = CONFIG.weapon;
 const _dir = new THREE.Vector3();
@@ -445,11 +446,11 @@ export class Ballistics {
   stickArrow(b, hit, dir) {
     const ud = hit.object.userData;
     const stuck = this.stuck || (this.stuck = []);
-    let parent = null, pos = null, q = null;
+    let parent = null, pos = null, q = null, root = null;
     if (ud.ragdoll && !ud.armor) {
       const r = ud.ragdoll, part = r.parts[ud.part];
       if (!part || part.removed || r.removed) return;
-      parent = part.group;
+      parent = part.group; root = r.root;
       _q.copy(part.group.quaternion).invert();
       // it goes in a hand's width or so
       const depth = 0.05 + Math.min(0.12, b.energy * 0.12);
@@ -468,6 +469,9 @@ export class Ballistics {
     a.position.copy(pos); a.quaternion.copy(q);
     a.userData.disposable = false;
     parent.add(a);
+    a.updateMatrixWorld(true);
+    // drawn with the ragdolls' instanced batches: 60 arrows don't cost 400 draw calls
+    a.traverse((m) => { if (m.isMesh) { m.castShadow = false; batch(m, root); } });
     stuck.push(a);
     while (stuck.length > MAX_STUCK) stuck.shift().removeFromParent();
   }
