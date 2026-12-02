@@ -4,7 +4,7 @@
 
 ![screenshot](screenshot.png)
 
-A first-person physics sandbox: humanoid ragdolls and zombies, guns from a flintlock musket to a scoped sniper rifle, two maps (a test range and a 20-floor skyscraper), drivable vehicles, saves, multiplayer with chat, and a dynamic damage / gore / physiology model. **VS Undead** is a co-op zombie-wave mode on its own foggy cemetery field, with points, a traveling merchant, supply drops, a boss every third wave (the Big Brute) and its own guns, mines and a sentry gun.
+A first-person physics sandbox: humanoid ragdolls and zombies, guns from a flintlock musket to a scoped sniper rifle, two maps (a test range and a 20-floor skyscraper), drivable vehicles, saves, multiplayer with chat, and a dynamic damage / gore / physiology model. **VS Undead** is a co-op zombie-wave mode on its own foggy cemetery field, with points, a traveling merchant, supply drops, a boss every third wave (the Big Brute or the Stalker), acid zombies, downed-and-revive with friends, perks, a Power Machine every tenth wave and its own guns, mines and a sentry gun.
 Built with **three.js r187** and **cannon-es 0.20**. Both are bundled locally in `lib/`, so it needs no internet.
 
 ## Running it
@@ -171,6 +171,10 @@ Settings are saved in the browser (localStorage).
 - **Player health** (`player/vitals.js`): health, regeneration, body armour (VS Undead), the damage vignette, the death screen and respawn.
 - **VS Undead** (`mode/undead.js`): the wave loop (prep, wave, break, game over), host-authoritative points and kill credit (`Ragdoll.lastBy`, set by bullets, blasts and melee), zombie spawning at the fog edge with an alive cap that follows the graphics preset and the physics load, body cleanup, supply crates, the merchant's shop and its co-op sync (`{t:'vs'}` state from the host, `vsRequest` / `sendTo` for buying, crates and gadgets). Zombies in this mode also go down from heavy body damage (`Health.bodyDeath`), though their torso shrugs off half of it (`Health.bodyResist`), so headshots are the way. Waves are 2 zombies, plus 2 per wave; every third wave is a boss.
 - **The Big Brute** (`mode/brute.js`: the model, its poses and the dig-out keyframes; `mode/boss.js`: the fight). A hand-animated boss (no physics): cutscene camera, health bar, swipes with knockback, a ground slam (shockwave), a charge, roars that raise 2 to 4 minions, rage below 40%. The host runs it and sends its state ten times a second (`{t:'vs', b:[...]}`); bullets, blades and blasts hit its meshes (`userData.brute`, `zone`), friends' hits go through the host.
+- **The Stalker** (`mode/stalker.js`): the second boss (even boss waves). A model with four two-bone IK legs (planted feet that step when they fall behind, or posed per animation), leaps on parabolic arcs (`{a, b, h, dur}`, the same on every game), and hiding in the Dead Field's treetops (`map.perches`, exported by `world/cemetery.js`): a 15 s hunt timer, knocked down by any hit, a homing pounce when time runs out. Host-run like the Brute; friends get `{t:'vs', st:[...]}`.
+- **Acid zombies** (`mode/acid.js`): the look (`makeAcid`, carried in the ragdoll record as `ac`), and the pools: the host bursts them (`{t:'vs', fx:'acid'}`), every game draws them and hurts its own player in them.
+- **Downed and revive** (`player/vitals.js` `goDown`/`stabilize`/`getUp`, `mode/revive.js`): with friends, 0 health means down (player flags 16 down, 32 stable), a syringe then bandages (hold E), passed on by the host with `sendTo`.
+- **Perks and the Power Machine** (`mode/upgrades.js`): perks apply through `vitals.max`/`regen`/`bleedMax`, `ClipPlayer.reloadMul`, `player.speedMul` and the shot energy (`undead.shotMul`, applied to your own shots in `main.js`); `powerUp(tool)` tints the viewmodel, speeds its reload clips and raises an automatic gun's rate and magazine.
 - **Christmas** (`world/xmas.js`, Settings > Christmas decorations, on by default): falling snow (one GPU point cloud in a box that follows the camera and fades out under a roof), patchy snow on the ground, a decorated tree with lights and presents on each map (added through `map.afterBuild`), a Santa hat on every ragdoll, zombie and player figure (batched with the ragdolls) and on the merchant, and the Big Brute's Santa suit and beard (`dressBrute`; the suit's pieces are hit targets).
 - **Loading screen** (`ui/loading.js`): covers going into and out of VS Undead (map build, then `compileAsync` of the shaders).
 - **Inventory** (`ui/inventory.js`, key I): the multiplayer avatar drawn on its own with armour pieces, plus health, armour, ammo, points and the item slots.
@@ -204,7 +208,7 @@ src/ui/preview.js        spinning item previews for the toolbox
 src/ragdoll/             skeleton layout, anatomy data, health/physiology, brain/AI (Classic, V2, zombie), ragdoll body, manager, batched drawing
 src/gore/                particles, decals/pools, gore orchestration (stumps, organs, gibs, bleeding)
 src/ui/                  HUD, X-ray, touch controls (touch.js), spawn menu, title scene, saves, chat
-src/mode/                VS Undead: waves, merchant, crates, mines, the sentry gun and the Big Brute
+src/mode/                VS Undead: waves, merchant, crates, mines, the sentry gun, the bosses, acid, revives and upgrades
 src/vehicle/             drivable vehicles
 src/net/                 multiplayer: connections (transport.js), data formats (codec.js), the other players' figures (avatar.js), host and friend logic (net.js)
 src/core/device.js       phone / tablet detection

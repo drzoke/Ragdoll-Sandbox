@@ -95,7 +95,7 @@ export class HUD {
 
     // Ammo (guns) or a status line (other tools)
     const am = isPistol
-      ? { mag: pistol.mag, chamber: pistol.chambered ? '+1' : '+0', reserve: AMMO.label('pistol'), name: 'M1911 · .45 ACP', low: pistol.mag <= 2 }
+      ? { mag: pistol.mag, chamber: pistol.chambered ? '+1' : '+0', reserve: AMMO.label('pistol'), name: pistol.power ? 'Hellfire 1911 · powered up' : 'M1911 · .45 ACP', low: pistol.mag <= 2 }
       : tool.ammo?.() || null;
     this.el.ammo.classList.toggle('hidden', !am);
     const st = am ? null : tool.status();

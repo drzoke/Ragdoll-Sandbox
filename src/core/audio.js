@@ -397,6 +397,37 @@ export class Audio {
         break;
       case 'arrowHit': this._noise(t, 0.08, { type: 'bandpass', freq: 1200, q: 2, gain: 0.6, decay: 0.07 }); this._tone(t, 220, 0.18, { gain: 0.12, type: 'triangle', endFreq: 160 }); break;
       case 'place': this._tone(t, 180, 0.12, { gain: 0.25, type: 'triangle', endFreq: 120 }); this._noise(t, 0.08, { type: 'lowpass', freq: 900, gain: 0.35, decay: 0.07 }); this._tone(t + 0.02, 880, 0.06, { gain: 0.05, type: 'sine' }); break;
+      // ---- update 2: the Stalker, acid, perks and the Power Machine ----
+      case 'shriek': {   // a thin, rising scream that cracks
+        this._tone(t, 900, 1.1, { gain: 0.13, type: 'sawtooth', endFreq: 1700 });
+        this._tone(t + 0.02, 1340, 1.0, { gain: 0.08, type: 'square', endFreq: 2300 });
+        this._tone(t, 300, 0.9, { gain: 0.1, type: 'sawtooth', endFreq: 520 });
+        this._noise(t, 1.1, { type: 'bandpass', freq: 3200, q: 3, gain: 0.35, attack: 0.08, decay: 1.0, toReverb: true });
+        this._noise(t, 0.9, { type: 'highpass', freq: 5000, gain: 0.18, attack: 0.1, decay: 0.8 });
+        break;
+      }
+      case 'hiss': this._noise(t, 0.8, { type: 'highpass', freq: 3600, gain: 0.32, attack: 0.12, decay: 0.7 }); this._noise(t, 0.6, { type: 'bandpass', freq: 1800, q: 4, gain: 0.12, attack: 0.1, decay: 0.5 }); break;
+      case 'skitter':
+        for (let i = 0; i < 3; i++) this._noise(t + i * 0.045 + Math.random() * 0.02, 0.03, { type: 'bandpass', freq: 2600 + Math.random() * 1600, q: 4, gain: 0.35, decay: 0.025 });
+        break;
+      case 'acidBurst':
+        this._noise(t, 0.35, { freq: 700, gain: 0.9, decay: 0.3 });
+        this._tone(t, 110, 0.25, { gain: 0.35, endFreq: 45 });
+        this._noise(t + 0.08, 1.4, { type: 'highpass', freq: 2600, gain: 0.3, attack: 0.15, decay: 1.2 });
+        break;
+      case 'sizzle': this._noise(t, 0.7, { type: 'highpass', freq: 4200, gain: 0.25, attack: 0.05, decay: 0.6 }); this._noise(t, 0.4, { type: 'bandpass', freq: 2200, q: 6, gain: 0.08, decay: 0.35 }); break;
+      case 'thunder':
+        this._noise(t, 0.12, { type: 'highpass', freq: 1800, gain: 0.8, decay: 0.1 });
+        this._noise(t + 0.05, 2.4, { freq: 260, gain: 1.1, attack: 0.05, decay: 2.3, toReverb: true });
+        this._tone(t, 46, 1.8, { gain: 0.4, endFreq: 30 });
+        break;
+      case 'powerUp':
+        this._tone(t, 110, 1.4, { gain: 0.16, type: 'sawtooth', endFreq: 880 });
+        this._tone(t + 0.1, 220, 1.3, { gain: 0.08, type: 'square', endFreq: 1320 });
+        this._noise(t, 1.5, { type: 'bandpass', freq: 1400, q: 1.5, gain: 0.25, attack: 0.4, decay: 1.1 });
+        this._tone(t + 1.35, 1760, 0.4, { gain: 0.07, type: 'triangle' });
+        break;
+      case 'perk': this._tone(t, 523, 0.16, { gain: 0.12, type: 'triangle' }); this._tone(t + 0.12, 659, 0.16, { gain: 0.12, type: 'triangle' }); this._tone(t + 0.24, 1047, 0.4, { gain: 0.13, type: 'triangle' }); break;
       case 'pop': this._tone(t, 520, 0.1, { gain: 0.12, type: 'triangle', endFreq: 160 }); this._noise(t, 0.06, { type: 'bandpass', freq: 1400, q: 1, gain: 0.25, decay: 0.05 }); break;
       case 'arrowNock': this._noise(t, 0.05, { type: 'bandpass', freq: 2600, q: 3, gain: 0.25, decay: 0.04 }); this._tone(t + 0.04, 900, 0.04, { gain: 0.05, type: 'triangle' }); break;
       case 'arrowFlesh': this._noise(t, 0.1, { freq: 650, gain: 0.75, decay: 0.09 }); this._tone(t, 95, 0.1, { gain: 0.35, endFreq: 55 }); break;

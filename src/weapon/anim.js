@@ -25,20 +25,25 @@ export class Clip {
   }
 }
 
+const RELOADS = /^(reload|pump|bolt)/;
+
 export class ClipPlayer {
-  constructor() { this.clip = null; this.time = 0; this.onEvent = null; }
+  constructor() { this.clip = null; this.time = 0; this.onEvent = null; this.speed = 1; this.reloadSpeed = 1; }
   play(clip, onEvent) { this.clip = clip; this.time = 0; this.onEvent = onEvent; }
   get playing() { return !!this.clip; }
   stop() { this.clip = null; }
   update(dt) {
     if (!this.clip) return;
     const prev = this.time;
-    this.time += dt;
+    // faster reloads: VS Undead's Quick Hands perk (everyone's) and a powered-up gun (this one's)
+    const k = this.speed * (RELOADS.test(this.clip.name) ? this.reloadSpeed * ClipPlayer.reloadMul : 1);
+    this.time += dt * k;
     for (const [et, name] of this.clip.events) if (et > prev && et <= this.time) this.onEvent?.(name);
     if (this.time >= this.clip.duration) { const done = this.clip; this.clip = null; this.onEvent?.('end', done); }
   }
   sample(track, fallback) { return this.clip ? this.clip.sample(track, this.time, fallback) : fallback; }
 }
+ClipPlayer.reloadMul = 1;
 
 const Z3 = [0, 0, 0];
 // Reload pose: gun raised, rolled so the magazine well faces the camera.

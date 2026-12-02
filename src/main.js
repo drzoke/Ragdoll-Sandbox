@@ -100,7 +100,7 @@ await stage(0.68, `Building the map: ${startMap.name}`);
 const map = new GameMap(scene, physics, renderer);
 // Christmas: snow, Santa hats and a tree on every map (Settings can switch it off)
 const christmas = new Christmas({ scene, camera, map, settings, brute: BRUTE_MATERIALS,
-  get: { ragdolls: () => ragdolls.list, avatars: () => [...net.players.values()].map((p) => p.avatar).filter(Boolean), merchant: () => undead?.merchant, brute: () => undead?.boss?.model } });
+  get: { ragdolls: () => ragdolls.list, avatars: () => [...net.players.values()].map((p) => p.avatar).filter(Boolean), merchant: () => undead?.merchant, brute: () => undead?.brute?.model } });
 // what you build with the Map Editor goes back on each map as it loads
 const build = new BuildLayer({ physics });
 build.onAfter = () => { for (const r of ragdolls.list) r.wake?.(); };
@@ -171,22 +171,24 @@ await stage(0.8, 'Loading weapons');
 const ballistics = new Ballistics({ scene, ragdolls, gore, map, buttons, audio, hud });
 ballistics.physics = physics;
 ragdolls.onDispose = (r) => ballistics.dropPins(r);
+// your own shots: VS Undead's Hollow Points perk and a powered-up gun hit harder
+const myShot = (opts = {}) => (undead?.active ? { ...opts, energy: (opts.energy ?? 1) * undead.shotMul() } : opts);
 const pistol = new Pistol({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle) => ballistics.fire(o, d, muzzle),
+  onFire: (o, d, muzzle) => ballistics.fire(o, d, muzzle, myShot()),
 });
 const grab = new GrabTool({ mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, physics, ragdolls, gore, hud });
 const shotgun = new Shotgun({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, opts),
+  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)),
 });
 const sniper = new Sniper({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, opts),
+  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)),
 });
 const musket = new Musket({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, opts),
+  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)),
 });
 const explosives = new Explosives({ scene, physics, ragdolls, gore, map, audio, player, camera });
 explosives.ballistics = ballistics;
@@ -216,7 +218,7 @@ const grenade = new GrenadeTool({
   },
 });
 // VS Undead: the merchant's guns, the mines and the sentry gun
-const autoOpts = { mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, opts) };
+const autoOpts = { mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)) };
 const rifle = new AutoGun('rifle', autoOpts), smg = new AutoGun('smg', autoOpts), autoShotgun = new AutoGun('autoshotgun', autoOpts);
 let undead = null;     // VS Undead (made further down)
 const gadgets = new Gadgets({ scene, map, ragdolls, audio });
@@ -326,7 +328,7 @@ undead.onFriendLeave = () => loading.after({ sub: 'Back to the sandbox' });
 // ---- the inventory (I): your figure with its armour, ammo, points and items ----
 const inventory = new Inventory({ toolbox, tools, vitals, net, settings, audio, setOverlay: (open) => onToolboxChange(open), get undead() { return undead; } });
 explosives.onBlast = (c, owner) => { if (undead.active) undead.boss?.onBlast(c, owner); };
-gadgets.extraFoes = () => (undead.boss?.alive && undead.boss.anim !== 'emerge' ? [undead.boss.foe] : null);
+gadgets.extraFoes = () => (undead.boss?.targetable ? [undead.boss.foe] : null);
 gadgets.onBlow = (p) => net.emit({ t: 'boom', id: -1, p: [p.x, p.y, p.z] });
 /** Out of VS Undead, back to a sandbox map. */
 function leaveUndead() {

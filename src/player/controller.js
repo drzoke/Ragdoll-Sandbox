@@ -95,7 +95,7 @@ export class PlayerController {
     // Ctrl+W would close the tab, so C is the always-safe crouch key.
     this.wantsCrouch = active && (input.isDown('KeyC') || (input.keyboardLocked && input.isDown('ControlLeft')));
     this.sprinting = active && moving && input.isDown('ShiftLeft') && fz < -0.5 && !this.aiming && this.crouch < 0.5;
-    let speed = this.sprinting ? P.sprintSpeed : P.walkSpeed * analog;
+    let speed = (this.sprinting ? P.sprintSpeed : P.walkSpeed * analog) * (this.speedMul || 1);   // speedMul: VS Undead's Fleet Foot perk
     if (this.crouch > 0.5) speed = P.crouchSpeed;
     if (this.aiming) speed *= P.adsSpeedMul;
 

@@ -9,8 +9,13 @@
  */
 const TIPS = [
   'Headshots put zombies down fast. Body shots take a lot more.',
-  'Every third wave is a boss: the Big Brute.',
+  'Every third wave is a boss: the Big Brute or the Stalker.',
   'The Big Brute raises the dead around it. Kill it and they drop too.',
+  'When the Stalker hides, look up: it is in one of the treetops.',
+  'Acid zombies glow. Don\'t stand where one burst.',
+  'With friends, carry a revive syringe and bandages: they get a downed friend back up.',
+  'The merchant sells perks too. They last the whole game.',
+  'Every tenth wave the Power Machine turns up. Hold a gun and press E on it.',
   'Press I for your inventory: armour, ammo, points and items.',
   'The merchant comes after every wave. Press E on him to trade.',
   'Supply crates come down on parachutes. Press E to open one.',

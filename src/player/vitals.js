@@ -15,6 +15,10 @@ export class PlayerVitals {
     this.armor = 0;     // VS Undead: body armour soaks up most of a hit until it is used up
     this.regen = 7;     // health back per second, a few seconds after the last hit
     this.lockRespawn = '';   // VS Undead, with friends: no respawning until the wave is cleared
+    // VS Undead, with friends: at 0 you go down instead of dying, and bleed out unless a friend
+    // gets to you (a revive syringe stops the bleeding, then bandages get you back up)
+    this.downable = null;    // () => true when going down is possible
+    this.downed = false; this.stable = false; this.bleed = 0; this.bleedMax = 40;
     const hud = document.getElementById('hud');
     this.bar = document.createElement('div');
     this.bar.id = 'health';
@@ -34,8 +38,8 @@ export class PlayerVitals {
     this.lagHp = 100;
   }
 
-  /** Take damage. kind: 'zombie' | 'fall' | 'blast'. */
-  hurt(amount, { kind = 'hit' } = {}) {
+  /** Take damage. kind: 'zombie' | 'fall' | 'blast' | 'acid'. quiet: no hurt sound. */
+  hurt(amount, { kind = 'hit', quiet = false } = {}) {
     if (this.dead || this.god || amount <= 0) return;
     if (this.armor > 0) {
       const soak = Math.min(this.armor, amount * 0.65);
@@ -46,14 +50,22 @@ export class PlayerVitals {
     this.sinceHurt = 0;
     this.flash = Math.min(1, this.flash + 0.35 + amount / 40);
     this.player.shake = Math.min(1, (this.player.shake || 0) + 0.4 + amount / 50);
-    this.audio.play(kind === 'zombie' ? 'bite' : 'hurt', kind === 'zombie' ? 0.7 : 1);
-    if (kind === 'zombie') this.audio.play('hurt', 0.7);
-    if (this.hp <= 0) this.die(kind);
+    if (!quiet) {
+      this.audio.play(kind === 'zombie' ? 'bite' : 'hurt', kind === 'zombie' ? 0.7 : 1);
+      if (kind === 'zombie') this.audio.play('hurt', 0.7);
+    }
+    if (this.hp <= 0) { if (this.downable?.()) this.goDown(kind); else this.die(kind); }
+  }
+
+  causeText(kind) {
+    return kind === 'zombie' ? 'The zombies got you.' : kind === 'fall' ? 'You fell too far.' : kind === 'blast' ? 'You were too close to the blast.' : kind === 'acid' ? 'The acid ate through you.' : kind === 'bleed' ? 'You bled out.' : 'You were killed.';
   }
 
   die(kind) {
     this.dead = true; this.deadT = 0;
-    this.ui.cause.textContent = (kind === 'zombie' ? 'The zombies got you.' : kind === 'fall' ? 'You fell too far.' : kind === 'blast' ? 'You were too close to the blast.' : 'You were killed.') + (this.lockRespawn ? ` ${this.lockRespawn}` : '');
+    this.downed = false; this.stable = false;
+    this.deathEl.classList.remove('downed');
+    this.ui.cause.textContent = this.causeText(kind) + (this.lockRespawn ? ` ${this.lockRespawn}` : '');
     this.ui.h2.textContent = this.lockRespawn ? 'You\'re down' : 'You died';
     this.ui.btn.classList.toggle('hidden', !!this.lockRespawn);
     this.ui.small.classList.toggle('hidden', !!this.lockRespawn);
@@ -63,9 +75,53 @@ export class PlayerVitals {
     this.onDeath?.(kind);
   }
 
+  /** Down, not out (VS Undead with friends): you bleed out unless a friend gets to you in time. */
+  goDown(kind) {
+    this.dead = true; this.deadT = 0;
+    this.downed = true; this.stable = false; this.bleed = this.bleedMax;
+    this.ui.h2.textContent = 'You\'re down';
+    this.downCause = this.causeText(kind);
+    this.ui.btn.classList.add('hidden'); this.ui.small.classList.add('hidden');
+    this.deathEl.classList.add('downed');
+    this.downText();
+    this.audio.play('flatline', 0.45);
+    document.body.classList.add('dead');
+    this.onDeath?.(kind);
+    this.onDown?.();
+  }
+
+  downText() {
+    const t = this.stable ? 'A friend stopped the bleeding. Bandages will get you back up.' : `${this.downCause} Bleeding out in ${Math.ceil(this.bleed)} s: a friend with a revive syringe can save you.`;
+    if (this.ui.cause.textContent !== t) this.ui.cause.textContent = t;
+  }
+
+  /** A friend's revive syringe: the bleeding stops. */
+  stabilize() {
+    if (!this.downed || this.stable) return false;
+    this.stable = true;
+    this.audio.play('inject', 1);
+    this.downText();
+    this.deathEl.classList.add('stable');
+    return true;
+  }
+
+  /** Back up where you lie (a friend's bandages, or the wave being cleared while you're down). */
+  getUp(hp = 40) {
+    if (!this.dead) return;
+    this.dead = false; this.downed = false; this.stable = false;
+    this.hp = Math.min(this.max, hp); this.lagHp = this.hp; this.flash = 0; this.sinceHurt = 99;
+    this.player.down = 0;
+    this.deathEl.classList.add('hidden');
+    this.deathEl.classList.remove('downed', 'stable');
+    document.body.classList.remove('dead');
+    this.audio.play('bandage', 1);
+  }
+
   respawn(force = false) {
     if (!this.dead) return;
     if (this.lockRespawn && !force) return;
+    this.downed = false; this.stable = false;
+    this.deathEl.classList.remove('downed', 'stable');
     this.dead = false; this.hp = this.max; this.lagHp = this.max; this.flash = 0; this.sinceHurt = 99;
     this.player.down = 0;
     this.deathEl.classList.add('hidden');
@@ -78,7 +134,18 @@ export class PlayerVitals {
 
   update(dt, { input, playing, show }) {
     this.sinceHurt += dt;
-    if (this.dead) {
+    if (this.dead && this.downed) {
+      this.deadT += dt;
+      this.player.down = Math.min(0.62, this.deadT / 0.9);
+      if (!this.stable) {
+        this.bleed -= dt;
+        if (this.bleed <= 0) { this.die('bleed'); this.onBledOut?.(); }
+      }
+      if (this.downed) {
+        this.downText();
+        if (this.deadT > 0.8 && !this.hideDeathScreen) this.deathEl.classList.remove('hidden');
+      }
+    } else if (this.dead) {
       this.deadT += dt;
       this.player.down = Math.min(1, this.deadT / 0.9);
       if (this.deadT > 1.1 && !this.hideDeathScreen) this.deathEl.classList.remove('hidden');
@@ -90,7 +157,7 @@ export class PlayerVitals {
       if (this.beatT <= 0) { this.beatT = 0.65 + this.hp / 60; this.audio.play('heartbeat', 0.8); }
     }
     this.flash = Math.max(0, this.flash - dt * 1.6);
-    const low = this.dead ? 0.9 : clamp((45 - this.hp) / 45) * (0.55 + 0.15 * Math.sin(performance.now() / 260));
+    const low = this.downed ? (this.stable ? 0.45 : 0.7 + 0.15 * Math.sin(performance.now() / 300)) : this.dead ? 0.9 : clamp((45 - this.hp) / 45) * (0.55 + 0.15 * Math.sin(performance.now() / 260));
     const op = Math.max(this.flash, low);
     this.hurtEl.style.opacity = op.toFixed(3);
     // the bar: shown in a level with zombies, or while you're hurt
