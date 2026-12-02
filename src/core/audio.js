@@ -396,6 +396,8 @@ export class Audio {
         this._noise(t + 0.03, 0.3, { type: 'bandpass', freq: 2400, q: 1, gain: 0.2, attack: 0.05, decay: 0.25 });
         break;
       case 'arrowHit': this._noise(t, 0.08, { type: 'bandpass', freq: 1200, q: 2, gain: 0.6, decay: 0.07 }); this._tone(t, 220, 0.18, { gain: 0.12, type: 'triangle', endFreq: 160 }); break;
+      case 'place': this._tone(t, 180, 0.12, { gain: 0.25, type: 'triangle', endFreq: 120 }); this._noise(t, 0.08, { type: 'lowpass', freq: 900, gain: 0.35, decay: 0.07 }); this._tone(t + 0.02, 880, 0.06, { gain: 0.05, type: 'sine' }); break;
+      case 'pop': this._tone(t, 520, 0.1, { gain: 0.12, type: 'triangle', endFreq: 160 }); this._noise(t, 0.06, { type: 'bandpass', freq: 1400, q: 1, gain: 0.25, decay: 0.05 }); break;
       case 'arrowNock': this._noise(t, 0.05, { type: 'bandpass', freq: 2600, q: 3, gain: 0.25, decay: 0.04 }); this._tone(t + 0.04, 900, 0.04, { gain: 0.05, type: 'triangle' }); break;
       case 'arrowFlesh': this._noise(t, 0.1, { freq: 650, gain: 0.75, decay: 0.09 }); this._tone(t, 95, 0.1, { gain: 0.35, endFreq: 55 }); break;
       case 'snowThrow': this._noise(t, 0.18, { type: 'bandpass', freq: 900, q: 1, gain: 0.3, attack: 0.04, decay: 0.15 }); break;

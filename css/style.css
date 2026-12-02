@@ -789,3 +789,18 @@ body.vs-cine #hud > *:not(#vs-boss) { visibility: hidden; }
 .vl-row { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; font-weight: 700; opacity: .7; }
 .vl-tip { margin-top: 30px; font-size: 14px; opacity: .8; font-style: italic; }
 body.touch .vl-title { font-size: 36px; }
+
+/* ---- map editor palette ---- */
+#editor-panel { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; z-index: 5; font-size: 13px; color: #e8edf2; }
+#editor-panel.hidden { display: none; }
+#editor-panel .ed-pieces { display: flex; gap: 4px; padding: 5px; border-radius: 10px; background: rgba(18,22,26,.72); backdrop-filter: blur(6px); }
+#editor-panel .ed-pieces span { padding: 5px 9px; border-radius: 7px; color: #b9c7d4; font-weight: 600; white-space: nowrap; }
+#editor-panel .ed-pieces span.on { background: #5fe08a; color: #10261a; }
+#editor-panel .ed-info { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 8px; background: rgba(18,22,26,.6); font-size: 12px; }
+#editor-panel .ed-info i { width: 14px; height: 14px; border-radius: 4px; box-shadow: 0 0 0 1px rgba(255,255,255,.3) inset; }
+#editor-panel .ed-keys { color: #9fb0bf; }
+#editor-panel .ed-count { color: #9fb0bf; font-variant-numeric: tabular-nums; }
+body.touch #editor-panel { bottom: auto; top: 64px; }
+body.touch #editor-panel .ed-keys { display: none; }
+body.touch #editor-panel .ed-pieces span { pointer-events: auto; }
+@media (max-width: 760px) { #editor-panel .ed-pieces span { padding: 4px 6px; font-size: 11px; } #editor-panel .ed-keys { display: none; } }

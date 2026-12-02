@@ -22,6 +22,8 @@ import { Chainsaw } from './weapon/chainsaw.js';
 import { Minigun } from './weapon/minigun.js';
 import { Bow } from './weapon/bow.js';
 import { SnowballTool } from './weapon/snowball.js';
+import { MapEditor } from './weapon/editor.js';
+import { BuildLayer } from './world/builder.js';
 import { Medkit } from './weapon/medkit.js';
 import { Defibrillator } from './weapon/defib.js';
 import { SpawnMenu } from './ui/spawnmenu.js';
@@ -99,7 +101,10 @@ const map = new GameMap(scene, physics, renderer);
 // Christmas: snow, Santa hats and a tree on every map (Settings can switch it off)
 const christmas = new Christmas({ scene, camera, map, settings, brute: BRUTE_MATERIALS,
   get: { ragdolls: () => ragdolls.list, avatars: () => [...net.players.values()].map((p) => p.avatar).filter(Boolean), merchant: () => undead?.merchant, brute: () => undead?.boss?.model } });
-map.afterBuild = (m) => christmas.decorate(m);
+// what you build with the Map Editor goes back on each map as it loads
+const build = new BuildLayer({ physics });
+build.onAfter = () => { for (const r of ragdolls.list) r.wake?.(); };
+map.afterBuild = (m) => { christmas.decorate(m); build.attach(m); };
 map.load(startMap);
 const player = new PlayerController(camera, map, physics);
 player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
@@ -109,10 +114,11 @@ const ragdolls = new RagdollManager(scene, physics, gore);
 const hud = new HUD(scene);
 const graphics = new Graphics({ renderer, scene, camera, map, gore });
 // multiplayer (see net/net.js): what it uses of the game, read when needed
+build.onChange = (op) => net.emit({ t: 'build', op });     // a host's building goes to the room
 const net = new Net({
   scene, camera, physics, ragdolls, gore, hud, audio, settings,
   get player() { return player; }, get ballistics() { return ballistics; }, get explosives() { return explosives; }, get grab() { return grab; },
-  get tools() { return tools; }, get toolbox() { return toolbox; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; },
+  get tools() { return tools; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; },
   version: document.getElementById('version')?.textContent.trim() || 'dev',
   getMap: () => map, loadMap: (id) => loadMap(id), cleanUp: (silent) => cleanUp(silent), removeAll: () => removeAllRagdolls(),
   timeScale: () => world.timeScale,
@@ -218,6 +224,7 @@ gadgets.explosives = explosives; gadgets.ballistics = ballistics;
 const placeOpts = { mainCamera: camera, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
 const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('sentry', placeOpts);
 const minigun = new Minigun(autoOpts), bow = new Bow(autoOpts), snowball = new SnowballTool(autoOpts);
+const editor = new MapEditor({ ...autoOpts, layer: build, hud });
 for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
@@ -232,7 +239,7 @@ for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false 
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball, editor];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -382,6 +389,7 @@ const panel = document.getElementById('m-panel');
 const PANEL_TITLES = { maps: 'Maps', saves: 'Saves', mp: 'Multiplayer', settings: 'Settings', keys: 'Controls', news: "What's new" };
 // map picker: a card per map (picture, name, what's there); picking one loads it and starts playing
 const MAP_ART = {
+  blank: '<svg viewBox="0 0 160 90"><rect width="160" height="90" fill="#8d949b"/><path d="M0 50h160v40H0z" fill="#6f767d"/><g stroke="#5f666d" stroke-width="1"><path d="M0 58h160M0 68h160M0 80h160M20 50L-10 90M50 50l-15 40M80 50v40M110 50l15 40M140 50l30 40"/></g><g fill="none" stroke="#5fe08a" stroke-width="2" stroke-dasharray="4 3"><rect x="62" y="30" width="26" height="24"/></g><rect x="92" y="38" width="16" height="16" fill="#c9493f"/><rect x="48" y="42" width="12" height="12" fill="#3f74c9"/><path d="M110 54l20-14v14z" fill="#e0b83a"/></svg>',
   range: '<svg viewBox="0 0 160 90"><rect width="160" height="90" fill="#8d949b"/><path d="M0 52h160v38H0z" fill="#6f767d"/><g stroke="#5f666d" stroke-width="1"><path d="M0 60h160M0 70h160M0 82h160M20 52L-10 90M50 52l-15 38M80 52v38M110 52l15 38M140 52l30 38"/></g><rect x="22" y="40" width="22" height="16" fill="#c9ccd0"/><rect x="104" y="34" width="34" height="22" fill="#b8bcc1"/><path d="M60 56h14v-5h12v-5h12v10" fill="#d6d9dc"/><circle cx="78" cy="38" r="4" fill="#7f8286"/><rect x="74" y="42" width="8" height="12" rx="2" fill="#7f8286"/></svg>',
   tower: '<svg viewBox="0 0 160 90"><defs><linearGradient id="mt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb7c9"/><stop offset="1" stop-color="#d4dde3"/></linearGradient></defs><rect width="160" height="90" fill="url(#mt-sky)"/><g fill="#8a96a1"><rect x="4" y="44" width="18" height="40"/><rect x="24" y="52" width="14" height="32"/><rect x="118" y="40" width="16" height="44"/><rect x="136" y="50" width="20" height="34"/></g><rect x="56" y="8" width="44" height="76" fill="#3e5566"/><g fill="#7fa3bb" opacity=".8">' + Array.from({ length: 18 }, (_, i) => `<rect x="59" y="${11 + i * 4}" width="38" height="2.4"/>`).join('') + '</g><rect x="76" y="2" width="2" height="7" fill="#5a6670"/><circle cx="77" cy="2" r="1.4" fill="#e0414f"/><rect x="40" y="62" width="14" height="22" fill="#9aa4ad"/><rect x="102" y="58" width="14" height="26" fill="#9aa4ad"/><rect y="84" width="160" height="6" fill="#4b5157"/></svg>',
 };
@@ -1040,4 +1048,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, chainsaw, minigun, bow, snowball, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

@@ -179,6 +179,12 @@ Settings are saved in the browser (localStorage).
 - **Vehicles** (`vehicle/vehicles.js`, `vehicle/models.js`): kinematic cars with a simple bicycle model, wall collisions, a chase camera, and running people over through `Health.impact`.
 - **Saves** (`ui/saves.js`): scenes kept in `localStorage` (index plus one entry per save, with a thumbnail).
 - **Chat** (`ui/chat.js`): the multiplayer text chat.
+- **Chainsaw** (`weapon/chainsaw.js`, `Health.saw`, `Gore.sawWound`): a fan of rays from the eye finds what the bar is in; each tick deepens a cut at the joint nearest the contact (`Health.sawTarget`), tears organs, vessels and bone on the way, grows one gash decal per spot and sprays blood and bits, then severs (or splits the torso) once through.
+- **Torso split** (`Health.sever` on `abdomen`/`chest`, `Gore.onTorsoSplit`, `Gore.addTorsoStump`): the body comes apart at the lower or upper spine; both halves get a stump (spine, cord, aorta, ribs, gut loops) and the organs fall out as gibs. Machete cuts (`res.split`) and an exploding abdomen do it too.
+- **Minigun** (`weapon/minigun.js`): spin-up, 1,500 rpm through `Ballistics.fire`, barrel heat on an emissive material, a 300-round box of rifle ammo.
+- **Bow, arrows and snowballs** (`weapon/bow.js`, `weapon/snowball.js`, `Ballistics.stickArrow`, `pinToWall`, `snowHit`): both fly through the ballistics as real objects (`opts.arrow`, `opts.snowball`) instead of tracers. Arrows stay in the part they hit (children of its group) or in the wall, and pin a limb to a wall right behind it with a point-to-point joint (host only); snowballs only shove and puff.
+- **Outfits** (`ragdoll/outfits.js`, spawn menu): shirt, trousers, shoes, skin and hat colours per instance on one shared material (`fxMaterial`), so a dressed crowd still draws in a few calls. Outfits travel with the ragdoll record (multiplayer, saves).
+- **Map editor** (`weapon/editor.js`, `world/builder.js`, `world/blank.js`): pieces are data `{ k, x, y, z, r, c }` laid over the loaded map (`BuildLayer`): one static body, axis-aligned player colliders and a ray target per piece; stairs and ramps are walked as steps. Saved per map in `localStorage`; the host sends the layout and every change to the room.
 
 ## Layout
 
