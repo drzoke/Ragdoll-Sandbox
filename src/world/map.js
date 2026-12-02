@@ -173,6 +173,7 @@ export class GameMap {
     this.view = null;
     this.seen = null; this.glass = null; this.elevator = null;
     this.interactables.length = 0;
+    this.perches = null;
     this.decor = [];
     this.areas = [];
     this.floor = null;

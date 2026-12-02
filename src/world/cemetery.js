@@ -75,7 +75,7 @@ function moonTexture() {
 }
 
 /** A bare tree: a leaning trunk that forks into crooked branches (one merged mesh). */
-function treeGeometry(h, rad) {
+function treeGeometry(h, rad, out = null) {
   const items = [];
   const up = new THREE.Vector3(0, 1, 0);
   const limb = (from, dir, len, r0, depth) => {
@@ -92,7 +92,9 @@ function treeGeometry(h, rad) {
       limb(at, d, len * r(0.45, 0.7), r0 * 0.55, depth - 1);
     }
   };
-  limb(new THREE.Vector3(0, -0.2, 0), new THREE.Vector3(r(-0.12, 0.12), 1, r(-0.12, 0.12)), h, rad, 2);
+  const trunk = new THREE.Vector3(r(-0.12, 0.12), 1, r(-0.12, 0.12));
+  if (out) out.top = new THREE.Vector3(0, -0.2, 0).addScaledVector(trunk.clone().normalize(), h * 0.86);   // where the trunk forks
+  limb(new THREE.Vector3(0, -0.2, 0), trunk, h, rad, 2);
   return mergeGeometries(items);
 }
 
@@ -168,14 +170,17 @@ export const CEMETERY = {
     const bark = new THREE.MeshStandardMaterial({ color: 0x2b241f, roughness: 0.95 });
     const proxy = map.cluster();
     const trees = [];
+    map.perches = [];        // VS Undead: the treetops the Stalker hides in
     for (let i = 0; i < 18; i++) {
       let x, z, tries = 0;
       do { x = r(-HALF + 3, HALF - 3); z = r(-HALF + 3, HALF - 3); tries++; } while ((Math.hypot(x, z) < 12 || trees.some((t) => Math.hypot(t[0] - x, t[1] - z) < 7)) && tries < 40);
       const h = r(4, 7.5), rad = r(0.2, 0.36);
       trees.push([x, z]);
-      const mesh = new THREE.Mesh(treeGeometry(h, rad), bark);
+      const info = {};
+      const mesh = new THREE.Mesh(treeGeometry(h, rad, info), bark);
       mesh.position.set(x, 0, z);
       mesh.rotation.y = r(0, Math.PI * 2);
+      map.perches.push({ x, z, h, top: info.top.applyAxisAngle(new THREE.Vector3(0, 1, 0), mesh.rotation.y).add(mesh.position) });
       mesh.castShadow = true; mesh.receiveShadow = true;
       add(mesh);
       map.solid(x, 1.6, z, rad * 1.7, 3.2, rad * 1.7, { proxy, surface: 'wood', body: 'trees' });

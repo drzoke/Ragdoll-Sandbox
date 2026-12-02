@@ -31,6 +31,7 @@ export class BossFight {
   constructor(mode) {
     this.mode = mode;
     this.G = mode.G;
+    this.title = 'Big Brute';
     this.model = new BruteModel();
     this.model.fight = this;
     this.G.scene.add(this.model.root, this.model.hole);
@@ -87,6 +88,8 @@ export class BossFight {
     // host: the fight's own timers
     this.roarCd = ROAR_FIRST; this.swipeCd = 0; this.slamCd = 5; this.chargeCd = 8; this.seekT = 0; this.target = null;
     this.hitPts = {}; this.sendT = 0; this.enraged = false;
+    this.ui.bar.querySelector('b').textContent = this.title;
+    this.ui.cine.querySelector('.vs-cine-title b').textContent = this.title;
     this.ui.cine.querySelector('.vs-cine-title span').textContent = `Wave ${wave} boss`;
     this.startCine();
   }
@@ -229,6 +232,7 @@ export class BossFight {
   }
 
   get alive() { return this.active && this.anim !== 'die'; }
+  get targetable() { return this.alive && this.anim !== 'emerge'; }
 
   /** Dust, flying clods and thumps while it digs out (every game, from the same timeline). */
   emergeFx(dt) {
@@ -478,6 +482,7 @@ export class BossFight {
   /** A fist or a blade (amount: damage before the head bonus). */
   onMelee(amount, zone, point, dir) {
     if (!this.alive) return;
+    amount *= this.mode.meleeMul();
     this.G.gore.spray(point, dir.clone().negate().add(_v.set(0, 0.3, 0)), 8, { speed: 1.6, spread: 0.6, size: 0.02, volume: 0.7 });
     this.model.flinch = Math.min(1, this.model.flinch + 0.25);
     if (this.host) this.damage(amount, zone, this.mode.me());
