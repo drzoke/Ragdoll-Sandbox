@@ -24,6 +24,7 @@ export const SHOP = [
   { id: 'a_shells', cat: 'ammo', name: '12 gauge shells', desc: '8 shells for both shotguns.', cost: 70, ammo: ['shells', 8] },
   { id: 'a_rifle', cat: 'ammo', name: '5.56 rounds', desc: '40 rounds for the assault rifle.', cost: 110, ammo: ['rifle', 40] },
   { id: 'a_sniper', cat: 'ammo', name: '7.62 rounds', desc: '8 rounds for the M24.', cost: 90, ammo: ['sniper', 8] },
+  { id: 'a_arrow', cat: 'ammo', name: 'Arrows', desc: '10 arrows for the bow.', cost: 60, ammo: ['arrow', 10] },
   { id: 'a_ball', cat: 'ammo', name: 'Musket balls', desc: '6 paper cartridges for the flintlock.', cost: 40, ammo: ['ball', 6] },
   { id: 'w_shotgun', cat: 'weapons', name: 'Remington 870', desc: 'Pump shotgun. Comes with 8 shells.', cost: 500, tool: 'Remington 870', ammo: ['shells', 8] },
   { id: 'w_smg', cat: 'weapons', name: 'Submachine Gun', desc: 'Very fast full auto on .45 rounds. Comes with 48.', cost: 900, tool: 'Submachine Gun', ammo: ['pistol', 48] },
@@ -31,20 +32,24 @@ export const SHOP = [
   { id: 'w_rifle', cat: 'weapons', name: 'Assault Rifle', desc: 'Full auto 5.56 with a red dot. Comes with 60 rounds.', cost: 1400, tool: 'Assault Rifle', ammo: ['rifle', 60] },
   { id: 'w_autoshotgun', cat: 'weapons', name: 'Combat Shotgun', desc: 'Semi-automatic, 8-shell box magazine. Comes with 16 shells.', cost: 2000, tool: 'Combat Shotgun', ammo: ['shells', 16] },
   { id: 'w_musket', cat: 'weapons', name: 'Flintlock Musket', desc: 'Slow, loud and huge. Comes with 6 balls.', cost: 250, tool: 'Flintlock Musket', ammo: ['ball', 6] },
+  { id: 'w_bow', cat: 'weapons', name: 'Bow', desc: 'Silent, and the arrows pin them to walls. Comes with 12 arrows.', cost: 600, tool: 'Bow', ammo: ['arrow', 12] },
+  { id: 'w_chainsaw', cat: 'weapons', name: 'Chainsaw', desc: 'No ammo needed. Cuts through anything it touches.', cost: 1800, tool: 'Chainsaw' },
+  { id: 'w_minigun', cat: 'weapons', name: 'Minigun', desc: '1,500 rounds a minute of 5.56. Comes with a 300-round box.', cost: 4500, tool: 'Minigun', ammo: ['rifle', 300] },
   { id: 'w_machete', cat: 'weapons', name: 'Machete', desc: 'No ammo needed. Takes heads off.', cost: 300, tool: 'Machete' },
   { id: 'h_bandage', cat: 'heal', name: 'Bandages', desc: 'Patch yourself up: 35 health back now.', cost: 100, heal: 35 },
   { id: 'h_kit', cat: 'heal', name: 'First aid kit', desc: 'Back to full health.', cost: 300, heal: 100 },
   { id: 'h_armor', cat: 'heal', name: 'Body armour', desc: '50 armour (up to 100). It takes most of each hit until it is used up.', cost: 400, armor: 50 },
   { id: 'g_grenade', cat: 'gear', name: 'Grenades ×2', desc: 'Two frag grenades.', cost: 250, tool: 'Grenade', ammo: ['grenade', 2], stack: true },
   { id: 'g_mine', cat: 'gear', name: 'Proximity mines ×2', desc: 'Put one down; it goes off when a zombie steps near.', cost: 300, tool: 'Proximity Mine', ammo: ['mine', 2], stack: true },
+  { id: 'g_snow', cat: 'gear', name: 'Snowballs ×10', desc: 'No damage, but a good one knocks a zombie over.', cost: 40, tool: 'Snowball', ammo: ['snow', 10], stack: true },
   { id: 'g_sentry', cat: 'gear', name: 'Sentry gun', desc: 'Set it up and it shoots every zombie it can see (180 rounds).', cost: 1200, tool: 'Sentry Gun', ammo: ['turret', 1], stack: true },
 ];
 const SHOP_BY_ID = Object.fromEntries(SHOP.map((s) => [s.id, s]));
 const CATS = [['ammo', 'Ammo'], ['weapons', 'Weapons'], ['heal', 'Healing'], ['gear', 'Gear']];
 const START_TOOLS = ['Fists', 'M1911'];
 const START_AMMO = { pistol: 28 };
-const AMMO_OF = { 'M1911': 'pistol', 'Submachine Gun': 'pistol', 'Remington 870': 'shells', 'Combat Shotgun': 'shells', 'Assault Rifle': 'rifle', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'ball' };
-const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3 };
+const AMMO_OF = { 'Bow': 'arrow', 'Minigun': 'rifle', 'M1911': 'pistol', 'Submachine Gun': 'pistol', 'Remington 870': 'shells', 'Combat Shotgun': 'shells', 'Assault Rifle': 'rifle', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'ball' };
+const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow: 5 };
 
 // points: a zombie is worth at most 50 (two hits and a headshot kill)
 const HIT_PTS = 5, HIT_PTS_MAX = 10, KILL_HEAD = 40, KILL_BODY = 20;
@@ -448,7 +453,7 @@ export class UndeadMode {
   /** Melee, blunt hits and blasts: remember who did it (for the kill). */
   wrapHealth(r) {
     const h = r.health;
-    for (const f of ['punch', 'blunt', 'cut']) {
+    for (const f of ['punch', 'blunt', 'cut', 'saw']) {
       const orig = h[f];
       if (typeof orig !== 'function') continue;
       h[f] = function (...a) { r.lastBy = WORLD.actor || 0; return orig.apply(this, a); };

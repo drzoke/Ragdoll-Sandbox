@@ -43,6 +43,10 @@ export const MAT = {
   lung: new THREE.MeshStandardMaterial({ color: 0xc98a90, roughness: 0.4 }),
   brain: new THREE.MeshStandardMaterial({ color: 0xd59aa0, roughness: 0.4 }),
   organ: new THREE.MeshStandardMaterial({ color: 0x7a1c22, roughness: 0.3 }),
+  liver: new THREE.MeshStandardMaterial({ color: 0x4e1012, roughness: 0.22, metalness: 0.05 }),
+  stomach: new THREE.MeshStandardMaterial({ color: 0xd99a90, roughness: 0.3 }),
+  kidney: new THREE.MeshStandardMaterial({ color: 0x8a2626, roughness: 0.25 }),
+  heart: new THREE.MeshStandardMaterial({ color: 0x8e1220, roughness: 0.28 }),
 };
 const MAT_NAME = new Map(Object.entries(MAT).map(([k, m]) => [m, k]));
 // medical kit on the ragdoll
@@ -301,6 +305,20 @@ export class Gore {
   }
 
   /** Metal on metal / concrete: a few short-lived bright sparks. */
+  /** A snowball bursting: a puff of powder and a few lumps falling off. */
+  snowPuff(point, normal, dir) {
+    const p = this.particles;
+    for (let i = 0; i < 22; i++) {
+      const s = rand(0.5, 2.2);
+      p.spawn(point.x, point.y, point.z, (normal.x - dir.x * 0.3 + rand(-0.7, 0.7)) * s, (normal.y + rand(-0.1, 0.8)) * s, (normal.z - dir.z * 0.3 + rand(-0.7, 0.7)) * s,
+        { size: rand(0.05, 0.11), life: rand(0.6, 1.1), color: [1.25, 1.3, 1.38], kind: 1 });
+    }
+    for (let i = 0; i < 14; i++) {
+      p.spawn(point.x, point.y, point.z, normal.x * 1.2 + rand(-1, 1), normal.y * 1.2 + rand(0, 1.5), normal.z * 1.2 + rand(-1, 1),
+        { size: rand(0.012, 0.022), life: 0.8, color: [1.3, 1.35, 1.42], kind: 2 });
+    }
+  }
+
   sparks(point, normal, count = 8) {
     for (let i = 0; i < count; i++) {
       const s = rand(1.5, 4.5);
@@ -361,7 +379,7 @@ export class Gore {
     part.bands ??= [];
     for (const w of wounds) {
       if (w.stump || !w.pos) {
-        if (w.stump) this.tourniquet(ragdoll, partName, w);
+        if (w.stump && !/Spine/.test(w.joint || '')) this.tourniquet(ragdoll, partName, w);
         continue;
       }
       const y = this.bandAt(part, w.pos.y);
@@ -396,6 +414,37 @@ export class Gore {
       const vis = this.woundVisuals.get(w);
       if (vis) { vis.decal.visible = false; vis.stain.visible = false; }
     }
+  }
+
+  /**
+   * A running chainsaw in a body part: a ragged cut that widens while the saw stays on it, blood
+   * and bits of flesh thrown out by the chain (bone chips once it's into the bone).
+   * res: { partName, wound, fresh, bone, organ }.
+   */
+  sawWound(ragdoll, res, entryWorld, dirWorld, alongWorld) {
+    const part = ragdoll.parts[res.partName];
+    if (!part || part.removed || !res.wound) return;
+    const w = res.wound, group = part.group;
+    let vis = this.woundVisuals.get(w);
+    if (!vis) {
+      const surf = this.surfacePoint(part, w.pos.clone(), w.normal.clone());
+      const along = alongWorld.clone().applyQuaternion(_q.copy(group.quaternion).invert());
+      vis = this.decals.addGash(group, surf.point, surf.normal, along, 0.05);
+      this.woundVisuals.set(w, vis);
+    } else if (vis.decal) {
+      vis.decal.scale.x = Math.min(0.17, vis.decal.scale.x + 0.006);
+      vis.decal.scale.y = Math.min(0.05, vis.decal.scale.y + 0.0025);
+    }
+    // the chain throws it all out of the cut
+    _n.copy(alongWorld).multiplyScalar(1.3).addScaledVector(dirWorld, -0.7);
+    _n.y += 0.45;
+    this.spray(entryWorld, _n, 16, { speed: 4.4, spread: 0.5, size: 0.013, volume: 0.9 });
+    this.spray(entryWorld, _w1.copy(dirWorld).negate(), 6, { speed: 1.4, spread: 0.9, size: 0.022, volume: 1.3 });
+    if (Math.random() < 0.28) {
+      const mat = res.bone && Math.random() < 0.5 ? MAT.bone : Math.random() < 0.7 ? MAT.meat : MAT.meatDark;
+      this.spawnGib(entryWorld, _w2.copy(_n).multiplyScalar(2.2), mat, rand(0.007, 0.015));
+    }
+    if (res.organ && Math.random() < 0.2) this.spawnGib(entryWorld, _w2.copy(_n).multiplyScalar(1.8), this.organMat(MAT.organ), rand(0.012, 0.02));
   }
 
   /** Black strap with a windlass rod, tied just above a stump. */
@@ -470,7 +519,8 @@ export class Gore {
   }
 
   // ---------------------------------------------------------------- dismemberment
-  onSever(ragdoll, partName) {
+  onSever(ragdoll, partName, dir = null) {
+    if (partName === 'abdomen' || partName === 'chest') { this.onTorsoSplit(ragdoll, partName, dir); return; }
     const def = PART_BY_NAME[partName];
     const child = ragdoll.parts[partName], parent = ragdoll.parts[def.parent];
     const r = def.shape === 'sphere' ? 0.05 : Math.min(def.size[0], def.size[2]) * 0.5;
@@ -481,6 +531,107 @@ export class Gore {
     this.spray(at, new THREE.Vector3(0, 0.5, 0), 70, { speed: 3, spread: 0.9, size: 0.022, volume: 2 });
     for (let i = 0; i < 2; i++) this.spawnGib(at, new THREE.Vector3(rand(-2, 2), rand(1, 3), rand(-2, 2)), MAT.meat);
     this.audio.play('splat');
+  }
+
+  /**
+   * The torso cut in two (at the waist, or under the ribs): raw faces on both halves with the
+   * spine and the cut aorta showing, guts hanging out of them, a burst of blood, and the organs
+   * that were in the way spilling out onto the ground.
+   */
+  onTorsoSplit(ragdoll, partName, dir = null) {
+    const def = PART_BY_NAME[partName];
+    const child = ragdoll.parts[partName], parent = ragdoll.parts[def.parent];
+    const organs = settings.get('showOrgans');
+    const waist = partName === 'abdomen';
+    const pd = parent.def.size, cd = def.size;
+    this.addTorsoStump(parent.group, child.pivotParent, 1, Math.min(pd[0], cd[0]), Math.min(pd[2], cd[2]), waist, organs);
+    this.addTorsoStump(child.group, child.pivotChild, -1, Math.min(pd[0], cd[0]), Math.min(pd[2], cd[2]), waist, organs);
+    const at = ragdoll.jointWorld(partName);
+    const d = dir ? _n.copy(dir) : _n.set(0, 0, 0);
+    // a big gush of blood all round the cut, and a heavy fall of it straight down
+    this.spray(at, new THREE.Vector3(d.x * 0.4, 0.6, d.z * 0.4), 160, { speed: 3.4, spread: 1.1, size: 0.026, volume: 2.6 });
+    this.spray(at, new THREE.Vector3(0, -0.4, 0), 70, { speed: 1.2, spread: 0.6, size: 0.03, volume: 3 });
+    // what was inside falls out
+    const vel = child.body.velocity;
+    const spill = (mat, r, n = 1) => {
+      for (let i = 0; i < n; i++) {
+        const v = new THREE.Vector3(rand(-1.6, 1.6) + d.x * 1.5 + vel.x * 0.5, rand(0.4, 2.2), rand(-1.6, 1.6) + d.z * 1.5 + vel.z * 0.5);
+        this.spawnGib(at.clone().add(new THREE.Vector3(rand(-0.06, 0.06), rand(-0.05, 0.05), rand(-0.05, 0.05))), v, mat, r * rand(0.85, 1.15));
+      }
+    };
+    if (organs) {
+      if (waist) {
+        spill(MAT.liver, 0.05); spill(MAT.stomach, 0.038); spill(MAT.kidney, 0.026, 2);
+        spill(MAT.gut, 0.032, 5); spill(MAT.organ, 0.024, 2);
+      } else {
+        spill(MAT.lung, 0.045, 2); spill(MAT.heart, 0.036); spill(MAT.liver, 0.04); spill(MAT.gut, 0.03, 3);
+      }
+    }
+    spill(MAT.meat, 0.03, 4); spill(MAT.meatDark, 0.025, 2); spill(MAT.bone, 0.015, 3);
+    // the organs that fell out are gone
+    const h = ragdoll.health;
+    const gone = waist ? ['liver', 'stomach', 'kidneyL', 'kidneyR', 'intestines', 'spleen'] : ['lungL', 'lungR', 'heart'];
+    for (const id of gone) if (h.organs[id] && Math.random() < 0.75) h.organs[id].hp = 0;
+    this.audio.play('splat'); this.audio.play('bone'); this.audio.play('splat', 0.7);
+  }
+
+  /** One raw face of a torso cut in two. up: +1 = the face looks up the body (lower half), -1 = down. */
+  addTorsoStump(group, localPos, up, w, d, waist, organs) {
+    const g = new THREE.Group();
+    g.position.copy(localPos);
+    const cap = new THREE.Mesh(geo('tcap', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 20)), MAT.meat);
+    cap.scale.set(w * 0.98, 0.014, d * 0.98); cap.position.y = up * 0.004;
+    const rim = new THREE.Mesh(geo('tcap', () => new THREE.CylinderGeometry(0.5, 0.5, 1, 20)), MAT.meatDark);
+    rim.scale.set(w * 1.04, 0.01, d * 1.04);
+    const spine = new THREE.Mesh(geo('tspine', () => new THREE.CylinderGeometry(0.022, 0.026, 0.05, 10)), MAT.bone);
+    spine.position.set(0, up * 0.016, -d * 0.36);
+    const cord = new THREE.Mesh(geo('tcord', () => new THREE.CylinderGeometry(0.008, 0.008, 0.052, 8)), MAT.gut);
+    cord.position.set(0, up * 0.018, -d * 0.36 - 0.006);
+    const aorta = new THREE.Mesh(geo('taorta', () => new THREE.TorusGeometry(0.012, 0.005, 6, 12).rotateX(Math.PI / 2)), MAT.organ);
+    aorta.position.set(0.012, up * 0.013, -d * 0.18);
+    for (const m of [cap, rim, spine, cord, aorta]) { m.castShadow = true; g.add(m); }
+    // ragged meat round the edge
+    for (let i = 0; i < 7; i++) {
+      const c = new THREE.Mesh(lumpy(0, i % LUMPS), i % 3 ? MAT.meat : MAT.meatDark);
+      c.scale.setScalar(rand(0.014, 0.024));
+      const a = Math.random() * Math.PI * 2;
+      c.position.set(Math.cos(a) * w * 0.44, up * 0.012, Math.sin(a) * d * 0.42);
+      g.add(c);
+    }
+    if (!waist) {
+      // cut ribs round the edge, and lung tissue
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rib = new THREE.Mesh(geo('trib', () => new THREE.CylinderGeometry(0.006, 0.006, 0.03, 6)), MAT.bone);
+        rib.position.set(Math.cos(a) * w * 0.43, up * 0.016, Math.sin(a) * d * 0.4);
+        g.add(rib);
+      }
+      if (organs) for (const x of [-1, 1]) {
+        const l = new THREE.Mesh(lumpy(1, (x + 2) % LUMPS), MAT.lung);
+        l.scale.set(w * 0.2, 0.02, d * 0.3); l.position.set(x * w * 0.22, up * 0.012, 0.01);
+        g.add(l);
+      }
+    }
+    group.add(g);
+    g.traverse((m) => m.isMesh && batch(m));
+    // loops of gut hanging out (from the lower half they bulge up and flop over; from the upper half they dangle)
+    if (organs && (waist || up < 0)) {
+      for (let k = 0; k < (waist ? 3 : 1); k++) {
+        const pts = [];
+        let x = rand(-w * 0.25, w * 0.25), y = 0, z = rand(-d * 0.1, d * 0.3);
+        const side = Math.random() < 0.5 ? -1 : 1;
+        for (let i = 0; i < 10; i++) {
+          pts.push(new THREE.Vector3(x, y, z));
+          if (up > 0) { y += i < 3 ? 0.025 : -0.03; x += side * rand(0.008, 0.03); z += rand(0.005, 0.025); }
+          else { y -= rand(0.02, 0.045); x += rand(-0.02, 0.02); z += rand(-0.01, 0.02); }
+        }
+        const tube = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 36, 0.013, 8, false), MAT.gut);
+        tube.castShadow = true;
+        tube.position.copy(localPos);
+        tube.userData.disposable = true;
+        group.add(tube);
+      }
+    }
   }
 
   addStump(group, localPos, outward, r) {
@@ -624,6 +775,8 @@ export class Gore {
         const vis = this.decals.addWound(part.group, this.surfacePoint(part, w.pos, w.normal).point, w.normal, true, 0.09);
         vis.stain.scale.setScalar(0.08);
       }
+      // with nothing left holding it together, a blown-apart belly tears the body in two
+      if (partName === 'abdomen' && settings.get('dismemberment') && ragdoll.sever('abdomen').length) this.onTorsoSplit(ragdoll, 'abdomen', dir);
       return;
     }
     // Limb/head gone: ragged stump on the parent, and on any child segment that fell off.
@@ -690,8 +843,8 @@ export class Gore {
       // world position & outward normal of this wound
       if (w.stump) {
         const child = Object.values(ragdoll.parts).find((p) => p.def.joint?.name === w.joint);
-        _v.copy(child.pivotParent);
-        _n.set(...child.def.joint.axis);
+        if (w.stumpChild) { _v.copy(child.pivotChild); _n.set(...child.def.joint.axis).negate(); }
+        else { _v.copy(child.pivotParent); _n.set(...child.def.joint.axis); }
       } else if (w.pos) { _v.copy(w.pos); _n.copy(w.normal); }
       else {
         // burst (blown-open torso) or blunt trauma: bleeds from all over the part

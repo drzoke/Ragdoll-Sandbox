@@ -18,9 +18,9 @@ export class RagdollManager {
     this.player = null;
   }
 
-  spawn(position = WORLD.map?.ragdollSpawn?.pos || CONFIG.ragdoll.spawn, yaw = WORLD.map?.ragdollSpawn?.yaw ?? 0, { armor = null, name = null, behavior = 'classic', zombie = false } = {}) {
+  spawn(position = WORLD.map?.ragdollSpawn?.pos || CONFIG.ragdoll.spawn, yaw = WORLD.map?.ragdollSpawn?.yaw ?? 0, { armor = null, name = null, behavior = 'classic', zombie = false, outfit = null } = {}) {
     const n = String(zombie ? ++this.zombieCounter : ++this.counter).padStart(2, '0');
-    const r = new Ragdoll({ scene: this.scene, physics: this.physics, position, yaw, armor, behavior, zombie, name: name || (zombie ? `Zombie ${n}` : `Subject ${n}`) });
+    const r = new Ragdoll({ scene: this.scene, physics: this.physics, position, yaw, armor, behavior, zombie, outfit, name: name || (zombie ? `Zombie ${n}` : `Subject ${n}`) });
     r.env = this;
     r.xray = new XRayRig(r);
     this.list.push(r);

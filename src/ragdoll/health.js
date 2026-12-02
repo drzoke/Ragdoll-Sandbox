@@ -201,17 +201,34 @@ export class Health {
     return res;
   }
 
-  /** Detach a limb (and everything below it). Returns the list of parts that came off. */
+  /**
+   * Detach a limb (and everything below it). Returns the list of parts that came off. The torso
+   * can be cut too: at the waist (abdomen: everything above the pelvis comes off) or under the
+   * ribs (chest: the chest, head and arms).
+   */
   sever(partName, silent = false) {
     const list = [partName, ...descendants(partName)];
     for (const n of list) this.parts[n].attached = false;
     const p = this.parts[partName];
-    if (!silent) this.log(`${p.label} severed`);
+    p.severed = true;
+    const torso = partName === 'abdomen' || partName === 'chest';
+    if (!silent) this.log(torso ? (partName === 'abdomen' ? 'Cut in half at the waist' : 'Torso cut in two under the ribs') : `${p.label} severed`);
     this.rawPain += partName === 'head' ? 0 : 45;
-    const big = partName.startsWith('thigh') ? 26 : partName.startsWith('upperArm') ? 12 : partName === 'head' ? 40 : 6;
+    const big = torso ? 70 : partName.startsWith('thigh') ? 26 : partName.startsWith('upperArm') ? 12 : partName === 'head' ? 40 : 6;
     // Stump wound on the parent: heavy arterial bleed.
-    this.wounds.push({ part: PART_BY_NAME[partName].parent, pos: null, joint: PART_BY_NAME[partName].joint.name, normal: null, rate: big, arterial: true, stump: true, exit: false, age: 0 });
+    const joint = PART_BY_NAME[partName].joint.name;
+    this.wounds.push({ part: PART_BY_NAME[partName].parent, pos: null, joint, normal: null, rate: big, arterial: true, stump: true, exit: false, age: 0 });
     if (partName === 'head') { this.decapitated = true; if (!silent) this.log('Decapitated'); }
+    if (torso) {
+      // the half that came off pours out too; the spinal cord, aorta and gut are cut through
+      this.wounds.push({ part: partName, pos: null, joint, normal: null, rate: big * 0.8, arterial: true, stump: true, stumpChild: true, exit: false, age: 0 });
+      this.bisected = partName;
+      this.paralyzed = true;
+      this.consciousness = Math.min(this.consciousness, 15);
+      for (const v of ['abAorta', 'aorta']) if (this.vessels[v]) this.vessels[v].cut = true;
+      if (partName === 'abdomen') { const sp = this.bones.lspine; if (sp) { sp.integrity = 0; sp.fractured = true; } }
+      else { const sp = this.bones.tspine; if (sp) { sp.integrity = 0; sp.fractured = true; } }
+    }
     return list;
   }
 
@@ -509,7 +526,12 @@ export class Health {
     // Chopped through: limbs come off; the neck after a few deep cuts; the belly opens up
     if (dismember && kind === 'slash') {
       const thick = def.shape === 'sphere' ? 0.13 : Math.min(def.size[0], def.size[2]) * (partName.startsWith('thigh') ? 1.35 : 1.15);
-      if (!isTorso && part.attached && (part.cutDepth || 0) >= thick && (partName !== 'head' || throat)) res.dismember = true;
+      if (!isTorso && !part.severed && (part.cutDepth || 0) >= thick && (partName !== 'head' || throat)) res.dismember = true;
+      // hacking at the same spot on the belly or chest long enough goes right through the body
+      if (isTorso && (part.cutDepth || 0) >= 0.36) {
+        const at = partName === 'chest' ? 'chest' : 'abdomen';
+        if (!this.parts[at].severed) res.split = at;
+      }
       if (partName === 'abdomen' && !part.opened && (part.cutDepth || 0) > 0.11) { part.opened = true; res.opened = true; this.log('Abdomen cut open: intestines exposed'); }
       if (partName === 'chest' && !part.opened && (part.cutDepth || 0) > 0.16 && this.bones.ribs.fractured) { part.opened = true; res.opened = true; this.log('Chest hacked open'); }
     }
@@ -523,6 +545,125 @@ export class Health {
       const ew = { part: partName, pos: o.clone().addScaledVector(d, span.tOut), normal: d.clone(), rate: 0.6 + res.bleed * 0.3, arterial: wound.arterial, exit: true, age: 0, cut: 'stab' };
       this.wounds.push(ew);
       res.exitWound = ew;
+    }
+    return res;
+  }
+
+  // ---------------------------------------------------------------- Chainsaw
+  /**
+   * Where a chainsaw touching a body part at a local point ends up cutting through: the joint
+   * nearest to the cut, so it takes off what's below where it touches (the hand if it bites near
+   * the wrist, the whole forearm near the elbow), the head at the neck, an arm at the shoulder,
+   * and the torso at the waist or under the ribs.
+   */
+  sawTarget(partName, local) {
+    const def = PART_BY_NAME[partName];
+    const side = local.x > 0 ? 'L' : 'R';
+    switch (partName) {
+      case 'head': return 'head';
+      case 'chest':
+        if (Math.abs(local.x) > 0.12 && local.y > -0.02) return `upperArm${side}`;
+        if (local.y > 0.1 && Math.abs(local.x) < 0.1) return 'head';
+        return 'chest';
+      case 'abdomen': return local.y > 0.02 ? 'chest' : 'abdomen';
+      case 'pelvis': return Math.abs(local.x) > 0.06 && local.y < -0.01 ? `thigh${side}` : 'abdomen';
+      default: {
+        // limbs: near the far end it takes the next segment off at its joint
+        const child = PARTS.find((p) => p.parent === partName);
+        if (child && local.y < -def.size[1] * 0.18) return child.name;
+        return partName;
+      }
+    }
+  }
+
+  /** How deep a chainsaw has to go to cut through at this place (m). */
+  static sawThickness(target) {
+    if (target === 'abdomen') return 0.27;
+    if (target === 'chest') return 0.3;
+    if (target === 'head') return 0.12;
+    const d = PART_BY_NAME[target];
+    return Math.min(d.size[0], d.size[2]) * (target.startsWith('thigh') ? 1.3 : 1.15);
+  }
+
+  /**
+   * A running chainsaw held against a body part for k seconds. It grinds in at the touch point,
+   * tearing through tissue, cutting every vessel and organ in its way and chewing through bone,
+   * and cuts right through once it's deep enough (see sawTarget). Returns what happened, like cut():
+   * res.dismember = the part to sever (a limb, the head, or 'abdomen' / 'chest' for the torso).
+   */
+  saw(partName, o, d, k, { dismember = true } = {}) {
+    const part = this.parts[partName];
+    const anat = ANATOMY[partName];
+    const res = { partName, kind: 'saw', organs: [], bones: [], vessels: [], dismember: null, explode: false, bleed: 0, wound: null, fresh: false, target: null };
+    let target = this.sawTarget(partName, o);
+    // already cut off there: it just grinds into this part
+    if (this.parts[target].severed && target !== partName) target = partName;
+    res.target = target;
+    const tp = this.parts[target];
+    // the cut deepens fast through flesh, slower through bone
+    const thick = Health.sawThickness(target);
+    const inBone = (tp.sawDepth || 0) > thick * 0.35 && (tp.sawDepth || 0) < thick * 0.7;
+    tp.sawDepth = (tp.sawDepth || 0) + k * (inBone ? 0.17 : 0.3);
+    res.depth = tp.sawDepth / thick;
+    const reach = Math.min(0.3, tp.sawDepth);
+    // organs and vessels it reaches
+    for (const og of anat.organs) {
+      const hit = rayEllipsoid(o, d, og.c, og.r);
+      if (!hit || hit[0] > reach + 0.03) continue;
+      if (partName === 'head' && (this.bones.skull.integrity > 40)) continue;
+      const organ = this.organs[og.id];
+      const was = organ.hp;
+      organ.hp = Math.max(0, organ.hp - 260 * k);
+      res.organs.push(organ);
+      res.bleed += og.bleed * 0.6;
+      if (was > 0 && organ.hp <= 0) this.log(`${organ.name} torn apart`);
+    }
+    for (const v of anat.vessels) {
+      const vessel = this.vessels[v.id];
+      if (segSegDistance(o, d, 0, reach, v.a, v.b).dist > v.r + 0.035) continue;
+      res.vessels.push(vessel);
+      if (!vessel.cut) { vessel.cut = true; this.log(`${vessel.name} severed`); }
+      res.bleed += v.bleed;
+    }
+    // bone: it chews through once it gets that deep
+    for (const b of anat.bones) {
+      const bone = this.bones[b.id];
+      if (!b.shell && segSegDistance(o, d, 0, reach, b.a, b.b).dist > b.r + 0.02) continue;
+      if (b.shell && (tp.sawDepth || 0) < 0.03) continue;
+      bone.integrity = Math.max(0, bone.integrity - 320 * k);
+      res.bones.push(bone);
+      if (!bone.fractured && bone.integrity < 55) { bone.fractured = true; this.rawPain += 20; this.log(`${bone.name} sawn through`); }
+      if (b.spine && !this.paralyzed && bone.integrity < 30) { this.paralyzed = true; this.log('Spinal cord cut: legs paralysed'); }
+    }
+    // flesh
+    const tissueDmg = 120 * k;
+    if (part.tissue <= 0) part.overkill = (part.overkill || 0) + tissueDmg * 0.5;
+    part.tissue = Math.max(0, part.tissue - tissueDmg * this.tissueMul(partName));
+    if (part.attached) {
+      this.rawPain += 110 * k;
+      this.adrenaline = Math.min(1, this.adrenaline + 0.6 * k);
+      this.shock = Math.min(100, this.shock + 22 * k);
+    }
+    this.lastHitTime = this.time; this.lastHitPart = partName;
+    if (!part.sawLogged || this.time - part.sawLogged > 4) { part.sawLogged = this.time; this.log(`${part.label} cut into by a chainsaw`); }
+    // one ragged wound per place, growing while the saw stays on it
+    let w = part.sawWound;
+    if (!w || w.pos.distanceTo(o) > 0.07) {
+      w = { part: partName, pos: o.clone(), normal: d.clone().negate(), rate: 0, arterial: false, exit: false, age: 0, cut: 'saw' };
+      this.wounds.push(w);
+      part.sawWound = w;
+      res.fresh = true;
+    }
+    w.rate = Math.min(60, w.rate + (3 + res.bleed * 0.6) * k * 6);
+    if (res.vessels.length) w.arterial = true;
+    res.wound = w;
+    // through: a limb or the head comes off, or the torso is cut in two
+    const crown = partName === 'head' && o.y > 0.02;
+    if (crown) {
+      // the top of the head sawn into: it comes apart
+      if (dismember && (tp.sawDepth || 0) >= 0.1 && !part.exploded) res.explode = true;
+    } else if (dismember && (tp.sawDepth || 0) >= thick && !tp.severed && PART_BY_NAME[target].parent) {
+      res.dismember = target;
     }
     return res;
   }
@@ -615,7 +756,7 @@ export class Health {
    */
   defibrillate(partName = 'chest') {
     const onChest = partName === 'chest';
-    if (!this.alive || this.decapitated) { this.log('Shock: no response (dead)', 'info'); return { result: 'dead', text: 'No response' }; }
+    if (!this.alive || this.decapitated || this.bisected) { this.log('Shock: no response (dead)', 'info'); return { result: 'dead', text: 'No response' }; }
     this.rawPain += this.consciousness > 30 ? 30 : 8;
     this.adrenaline = Math.min(1, this.adrenaline + 0.4);
     this.burn(partName, 0.05);
@@ -722,7 +863,7 @@ export class Health {
     // Lungs / airway
     const lungs = ((o.lungL.hp + o.lungR.hp) / 200);
     const brainHp = o.brain.hp / 100;
-    const breathing = this.alive && !this.decapitated && brainHp > 0.05 && this.brainDeath < 1;
+    const breathing = this.alive && !this.decapitated && !this.bisected && brainHp > 0.05 && this.brainDeath < 1;
     const lungFn = breathing ? clamp(0.15 + 0.85 * lungs, 0, 1) * (lungs < 0.05 ? 0 : 1) : 0;
     const opioid = clamp(this.morphine - 1.1, 0, 1);   // more than one dose slows breathing
     this.breathRate += ((breathing ? (14 + lossFrac * 30 + this.pain * 0.1 - (lungs < 0.5 ? -8 : 0)) * (1 - opioid * 0.7) : 0) - this.breathRate) * clamp(dt * 1.5);
@@ -771,14 +912,14 @@ export class Health {
     this.shock += (clamp(shockTarget, 0, 100) - this.shock) * clamp(dt * 0.4);
 
     // Brain death clock
-    const noFlow = circulation < 0.05 || this.decapitated || brainHp <= 0;
+    const noFlow = circulation < 0.05 || this.decapitated || this.bisected || brainHp <= 0;
     if (noFlow || this.o2 < 40) this.noCirculationTime += dt; else this.noCirculationTime = Math.max(0, this.noCirculationTime - dt * 0.5);
-    const deathTime = this.decapitated ? 8 : brainHp <= 0 ? 14 : PH.arrestDeathTime;
+    const deathTime = this.bisected ? 5 : this.decapitated ? 8 : brainHp <= 0 ? 14 : PH.arrestDeathTime;
     this.brainDeath = clamp(this.noCirculationTime / deathTime);
     if (this.alive && this.brainDeath >= 1) {
       this.alive = false;
       this.cardiacArrest = true;
-      this.deathCause = this.decapitated ? 'Decapitation' : brainHp <= 0 ? 'Brain trauma' : lossFrac > 0.4 ? 'Exsanguination' : heartHp <= 0 ? 'Cardiac trauma' : 'Hypoxia';
+      this.deathCause = this.bisected ? 'Cut in half' : this.decapitated ? 'Decapitation' : brainHp <= 0 ? 'Brain trauma' : lossFrac > 0.4 ? 'Exsanguination' : heartHp <= 0 ? 'Cardiac trauma' : 'Hypoxia';
       this.log(`Dead (${this.deathCause})`);
     }
 
@@ -790,7 +931,7 @@ export class Health {
     cTarget -= (1 - brainHp) * 140;
     cTarget -= this.shock * 0.35;
     cTarget -= Math.max(0, this.morphine - 0.6) * 30;   // drowsy on morphine, out cold on too much
-    if (this.cardiacArrest || this.decapitated || !this.alive) cTarget = 0;
+    if (this.cardiacArrest || this.decapitated || this.bisected || !this.alive) cTarget = 0;
     if (this.time - this.lastHitTime < 0.4 && this.lastHitPart === 'head') cTarget -= 50;
     cTarget = clamp(cTarget, 0, 100);
     const was = this.consciousness;
@@ -821,6 +962,13 @@ export class Health {
     this.heartRate = 0; this.breathRate = 0; this.o2 = 0;
     this.pain = 0; this.rawPain = 0; this.shock = 0; this.adrenaline = 0;
     this.cardiacArrest = false;
+    if (this.alive && this.bisected) {
+      this.alive = false;
+      this.deathCause = 'Cut in half';
+      this.consciousness = 0;
+      this.log('Put down (cut in half)');
+      return;
+    }
     if (this.alive && !this.headIntact) {
       this.alive = false;
       this.deathCause = this.decapitated || !this.parts.head.attached ? 'Head off' : this.parts.head.exploded ? 'Head destroyed' : 'Brain destroyed';

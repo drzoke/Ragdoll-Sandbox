@@ -352,7 +352,7 @@ export class Christmas {
     this.snow.points.visible = on;
     for (const h of this.hats) { h.hat.visible = on; for (const m of h.hide || []) m.visible = !on; }
     if (this.deco) this.deco.visible = on;
-    for (const r of this.get.ragdolls()) if (r.xmasHat) r.xmasHat.visible = on;
+    for (const r of this.get.ragdolls()) if (r.xmasHat) r.xmasHat.visible = on && !r.outfitHat;
     const b = this.get.brute?.();
     if (b?.suit) dressBrute(b, this.BM, on);
   }
@@ -394,6 +394,9 @@ export class Christmas {
       if (r.removed) continue;
       const helm = !!r.armor?.helmet;
       if (!r.xmasHat) { r.xmasHat = addHat(r.parts.head.group, { tilt: -0.3, root: r.root }); r.xmasHat.visible = on; r.xmasHelm = null; }
+      // a hat of their own (outfits) stays on instead
+      const own = !!r.outfitHat;
+      if (own !== !!r.xmasOwn) { r.xmasOwn = own; r.xmasHat.visible = on && !own; }
       if (r.xmasHelm !== helm) {
         r.xmasHelm = helm;
         r.xmasHat.position.set(0, helm ? 0.098 : 0.07, helm ? -0.03 : -0.012);

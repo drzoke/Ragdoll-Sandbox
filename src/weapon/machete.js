@@ -209,6 +209,8 @@ export class Machete {
         this.gore.onSever(r, a.part);
         part.body.applyImpulse(new CANNON.Vec3(along.x * 3, along.y * 3 + 1.5, along.z * 3));
       }
+      // chopped right through the body
+      if (res.split && r.sever(res.split).length) this.gore.onSever(r, res.split, dir);
       // a cut Achilles tendon or hamstring drops it
       if (res.tendon && /shin|thigh/.test(res.tendon) && r.brain.state === 'stand') r.brain.fall();
       return res;

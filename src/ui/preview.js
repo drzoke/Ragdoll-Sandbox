@@ -10,6 +10,7 @@ import { ARM_MATERIALS } from '../weapon/arms.js';
 import { trackMaterials } from '../materials.js';
 import { buildRifle, buildSMG, buildCombatShotgun } from '../weapon/modelAuto.js';
 import { buildMine, buildSentry } from '../mode/gadgets.js';
+import { buildChainsaw, buildMinigun, buildBow, buildSnowball } from '../weapon/modelsNew.js';
 
 const W = 240, H = 180;
 
@@ -77,6 +78,10 @@ export class ItemPreview {
     this.items['Combat Shotgun'] = this.makeSimple(buildCombatShotgun().root, 1.2);
     this.items['Proximity Mine'] = this.makeSimple(buildMine().root, 0.75, 0.6);
     this.items['Sentry Gun'] = this.makeSimple(buildSentry().root, 0.9, 0);
+    this.items.Chainsaw = this.makeSimple(buildChainsaw().root, 1.15);
+    this.items.Minigun = this.makeSimple(buildMinigun().root, 1.15);
+    this.items.Bow = this.makeSimple(buildBow().root, 1.1, 0);
+    this.items.Snowball = this.makeSimple(buildSnowball().root, 0.55, 0);
     this.level = 'medium';
   }
 

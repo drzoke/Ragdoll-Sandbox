@@ -30,6 +30,8 @@ const DEFAULTS = {
   spawnTemper: 'normal',   // 'brave' | 'normal' | 'timid' (V2 behaviour only)
   spawnBehavior: 'classic', // 'classic' | 'v2' (experimental: reacts to the player)
   spawnKind: 'ragdoll',    // 'ragdoll' | 'zombie' (spawn menu card)
+  spawnOutfit: 'none',     // outfit preset id, 'random' or 'custom' (see ragdoll/outfits.js)
+  spawnCustom: null,       // the custom outfit's colours and hat
   map: 'range',            // 'range' | 'tower'
   christmas: true,         // snow, Santa hats and a Christmas tree on every map
 };

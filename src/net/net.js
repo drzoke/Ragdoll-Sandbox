@@ -14,6 +14,7 @@
 //
 // Part 1 of multiplayer: friends use the guns; the other items, the elevator and zombies going
 // after friends come next.
+import { cleanOutfit } from '../ragdoll/outfits.js';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { openRoom, joinRoom, cleanCode, errorText } from './transport.js';
@@ -32,10 +33,10 @@ const STATE_HZ = 30;         // friend -> host: own movement
 const HEALTH_HZ = 5;         // host -> friends: health
 const DELAY = 110;           // ms friends see the world behind the host (smooths between updates)
 const MAX_PLAYERS = 6;
-const GUN_SOUND = { 'M1911': 'shot', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket', 'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'autoshotgun' };
+const GUN_SOUND = { 'M1911': 'shot', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket', 'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'autoshotgun', 'Minigun': 'minigun', 'Bow': 'bowShoot', 'Snowball': 'snowThrow' };
 // what the host's game does that friends see, replayed on their copy (see Gore)
 const GORE_CALLS = ['spray', 'dust', 'bulletImpactWorld', 'bloodyImpactWorld', 'pelletSpatter', 'addBruise', 'bulletWound', 'bladeWound',
-  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood'];
+  'armorHit', 'sparks', 'bandage', 'tourniquet', 'splint', 'paddleMarks', 'onSever', 'openPart', 'explodePart', 'impactBlood', 'sawWound'];
 const RAGDOLL_CALLS = ['sever', 'makeZombie', 'addArmor', 'removeArmor'];
 const NPARTS = PARTS.length;
 const SLEEPING = CANNON.Body.SLEEPING;
@@ -356,7 +357,7 @@ export class Net {
       case 'press': { const b = g.buttons[r.i]; if (b) b.press(); break; }
       case 'spawn': {
         for (const s of r.list.slice(0, 10)) {
-          const rr = g.ragdolls.spawn(s.p, s.y, { armor: s.o?.armor || null, behavior: s.o?.behavior === 'v2' ? 'v2' : 'classic', zombie: !!s.o?.zombie });
+          const rr = g.ragdolls.spawn(s.p, s.y, { armor: s.o?.armor || null, behavior: s.o?.behavior === 'v2' ? 'v2' : 'classic', zombie: !!s.o?.zombie, outfit: cleanOutfit(s.o?.outfit) });
           if (s.fm && rr.brain) rr.brain.fearMul = s.fm;
         }
         g.audio.play('button');
@@ -414,7 +415,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale() };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [] };
   }
 
   // ================================================================== joining
@@ -489,7 +490,9 @@ export class Net {
   /** Friend: the host's whole world (on joining, and after the host loads a saved scene). */
   rebuildWorld(m) {
     const g = this.g;
+    if (g.build) g.build.noSave = true;      // a friend's copy: the host's layout, not yours
     if (m.map && m.map !== g.getMap().def?.id) g.loadMap(m.map);
+    g.build?.setAll(m.build || []);
     g.vehicles.exit(true);
     g.ragdolls.clear(g.ragdolls.keep);
     g.cleanUp(true);
@@ -558,6 +561,7 @@ export class Net {
       g.ragdolls.clear(g.ragdolls.keep);
       g.cleanUp(true);
       g.ragdolls.respawn();
+      if (g.build) { g.build.noSave = false; g.build.setAll(g.build.loadSaved(g.getMap().def?.id)); }   // your own building again
       g.physics.setWorker(g.settings.get('physicsWorker') !== false);
       this.ragById.clear(); this.bodyById.clear();
       this.hostTimeScale = 1;
@@ -611,6 +615,7 @@ export class Net {
     const armor = {};
     for (const [k, a] of Object.entries(r.armor || {})) armor[k] = { hp: a.hp, broken: !!a.broken, dropped: !!a.dropped };
     const rec = { t: 'r+', id: r.netId, n: r.name, z: !!r.zombie, b: r.behavior === 'v2' ? 'v2' : 'classic', a: armor, pose, yaw: +(r.heading?.() || 0).toFixed(3) };
+    if (r.outfit) rec.of = r.outfit;
     if (full) {
       rec.hs = healthSections(r.health);
       rec.hs.x = this.brainRecord(r);
@@ -735,7 +740,7 @@ export class Net {
         }
         const m = visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null;
         self.emit({ t: 'shot', p: owner, w, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m,
-          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd } });
+          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy } });
       }
       return res;
     };
@@ -774,7 +779,7 @@ export class Net {
   /** Host: the map changed (friends load it too). */
   mapLoaded(id) {
     this.hookMap();
-    if (this.host) this.emit({ t: 'map', id });
+    if (this.host) { this.emit({ t: 'map', id }); this.emit({ t: 'build', op: { a: 'all', list: this.g.build?.list() || [] } }); }
   }
   cleanedUp() { if (this.host) this.emit({ t: 'clean' }); }
 
@@ -798,7 +803,7 @@ export class Net {
         let gid = 0;
         if (opts.shot) gid = opts.shot.netGroup ??= ++self.shotGroups;
         self.fireOut.push({ o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m: visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null, g: gid,
-          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize } });
+          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball } });
       }
       return fire.call(this, origin, dir, visualFrom, { ...opts, ghost: self.guest || opts.ghost, mine: self.guest && !opts.replay });
     };
@@ -1306,6 +1311,7 @@ export class Net {
       case 'snd': this.playAt(e.n, new THREE.Vector3(...e.p)); break;
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
+      case 'build': g.build?.apply(e.op); break;
       case 'toast': g.hud.toast(e.s); g.onSystem?.(e.s); break;
       case 'world': this.rebuildWorld(e); break;
       case 'vs': g.onVs?.(e); break;
@@ -1353,7 +1359,7 @@ export class Net {
     const P = rec.pose;
     const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest };
     const y = replica ? 0 : g.getMap().groundAt(P[0], P[2], P[1] + 0.3);
-    const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n });
+    const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n, outfit: cleanOutfit(rec.of) });
     if (replica) { r.netId = rec.id; r._netBuf = []; r.replica = true; }
     for (let i = 0; i < NPARTS; i++) {
       const b = r.parts[PARTS[i].name].body, j = i * 7;
@@ -1382,7 +1388,7 @@ export class Net {
       const s = hp[def.name];
       if (!s || s.attached !== false || !def.parent) continue;
       const parentGone = hp[def.parent]?.attached === false;
-      if (!parentGone) severedTop.push(def.name);
+      if (s.severed || !parentGone) severedTop.push(def.name);
     }
     this.allowBodies = false;
     for (const name of rec.rem || []) {

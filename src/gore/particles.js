@@ -118,7 +118,7 @@ export class Particles {
     for (const i of this.alive) {
       const i3 = i * 3;
       const k = this.kind[i];
-      if (k === 0) { V[i3 + 1] -= 9.81 * dt; const drag = 1 - 0.4 * dt; V[i3] *= drag; V[i3 + 2] *= drag; }
+      if (k !== 1) { V[i3 + 1] -= 9.81 * dt; const drag = 1 - 0.4 * dt; V[i3] *= drag; V[i3 + 2] *= drag; }
       else { V[i3 + 1] -= 0.6 * dt; const drag = 1 - 2.5 * dt; V[i3] *= drag; V[i3 + 1] *= drag; V[i3 + 2] *= drag; this.size[i] += dt * 0.12; }
       P[i3] += V[i3] * dt; P[i3 + 1] += V[i3 + 1] * dt; P[i3 + 2] += V[i3 + 2] * dt;
       this.life[i] -= dt;
@@ -132,6 +132,8 @@ export class Particles {
           continue;
         }
       }
+      // kind 2: snow lumps (or any non-blood bits) just stop at the floor
+      if (k === 2 && V[i3 + 1] < 0 && P[i3 + 1] <= this.surfaceHeight(P[i3], P[i3 + 1], P[i3 + 2]) + 0.003) { this.kill(i); continue; }
       if (this.life[i] <= 0 || P[i3 + 1] < -1) this.kill(i);
     }
     const g = this.geometry;
