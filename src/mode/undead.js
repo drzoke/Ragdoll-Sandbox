@@ -46,8 +46,8 @@ export const SHOP = [
   { id: 'w_chainsaw', cat: 'weapons', name: 'Chainsaw', desc: 'No ammo needed. Cuts through anything it touches.', cost: 1800, tool: 'Chainsaw' },
   { id: 'w_minigun', cat: 'weapons', name: 'Minigun', desc: '1,500 rounds a minute of 5.56. Comes with a 300-round box.', cost: 4500, tool: 'Minigun', ammo: ['rifle', 300] },
   { id: 'w_machete', cat: 'weapons', name: 'Machete', desc: 'No ammo needed. Takes heads off.', cost: 300, tool: 'Machete' },
-  { id: 'h_bandage', cat: 'heal', name: 'Bandages', desc: 'Patch yourself up: 35 health back now. With friends you also keep a roll for getting a downed friend back up.', cost: 100, heal: 35, kit: 'bandage' },
-  { id: 'h_syringe', cat: 'heal', name: 'Revive syringe', desc: 'Green and strong. Hold E on a downed friend to stop the bleeding, then bandage them up.', cost: 250, kit: 'syringe', coop: true },
+  { id: 'h_bandage', cat: 'heal', name: 'Bandages', desc: 'Patch yourself up: 35 health back now. With friends you also keep a roll: hold E on a downed friend to get them back up.', cost: 100, heal: 35, kit: 'bandage' },
+  { id: 'h_syringe', cat: 'heal', name: 'Revive syringe', desc: 'Green and strong. Hold E on a dead friend to bring them back (down: then bandage them up).', cost: 250, kit: 'syringe', coop: true },
   { id: 'h_kit', cat: 'heal', name: 'First aid kit', desc: 'Back to full health.', cost: 300, heal: 100 },
   { id: 'h_armor', cat: 'heal', name: 'Body armour', desc: '50 armour (up to 100). It takes most of each hit until it is used up.', cost: 400, armor: 50 },
   { id: 'g_grenade', cat: 'gear', name: 'Grenades ×2', desc: 'Two frag grenades.', cost: 250, tool: 'Grenade', ammo: ['grenade', 2], stack: true },
@@ -216,7 +216,14 @@ export class UndeadMode {
     this.buildPower();
     // with friends you go down first, and they can get you back up
     G.vitals.downable = () => this.active && this.players().length > 1 && (this.phase === 'wave' || this.phase === 'boss');
-    G.vitals.onDown = () => this.pop('You\'re down: hang on, a friend can get you up', 'big');
+    G.vitals.onDown = (revived) => {
+      if (!revived) this.pop('You\'re down: crawl, keep shooting, and get a friend to bandage you', 'big');
+      // down, you've only got your guns: the pistol if you weren't holding one
+      const t = G.toolbox.active;
+      this.barSaved = [...G.toolbox.bar];
+      G.toolbox.refreshAllowed();
+      if (!t || !AMMO_OF[t.name]) G.toolbox.equip(G.tools.indexOf(G.pistol));
+    };
     // shotguns: weaker pellets that lose power sooner, and it takes more of them to blow a head apart
     Object.assign(G.ballistics, { pelletRange: 16, pelletMul: 0.8, pointBlankN: 6, pointBlankRange: 3 });
     this.resetLoadout();
@@ -261,7 +268,8 @@ export class UndeadMode {
     for (const t of G.tools) if (t.name === 'M1911') t.refill?.();
     G.pistol.mag = 7; G.pistol.chambered = true; G.pistol.slideLocked = false;
     for (const t of G.tools) { if (t.mag !== undefined && t.S?.mag) t.refill(); }
-    G.toolbox.setAllowed((t) => this.owned.has(t.name));
+    // while you're down you can only use your guns
+    G.toolbox.setAllowed((t) => this.owned.has(t.name) && (!G.vitals.downed || !!AMMO_OF[t.name]));
     G.toolbox.setBar(START_TOOLS, 'M1911');
     G.vitals.armor = 0;
     G.gadgets.clear();
@@ -281,7 +289,7 @@ export class UndeadMode {
   onPhase(prev, p) {
     const G = this.G;
     const coop = this.players().length > 1;
-    G.vitals.lockRespawn = coop ? 'You\'ll get back up when this wave is cleared.' : '';
+    G.vitals.lockRespawn = coop ? 'A friend with a revive syringe can bring you back, or you\'ll get back up when this wave is cleared.' : '';
     G.vitals.hideDeathScreen = !coop || p === 'over';
     if (p !== 'over') { this.ui.over.classList.add('hidden'); if (this.overOpen) { this.overOpen = false; G.setOverlay(false); } }
     if (p !== 'boss' && p !== 'break' && p !== 'over') this.clearBosses();
@@ -888,6 +896,12 @@ export class UndeadMode {
     this.stalker?.update(dt);
     this.acid.update(dt);
     this.revives.update(dt);
+    // back up (or out): your fists and blades come back to the bar
+    if (this.wasDowned && !G.vitals.downed && this.barSaved) {
+      G.toolbox.bar = this.barSaved; this.barSaved = null;
+      G.toolbox.refreshAllowed();
+    }
+    this.wasDowned = G.vitals.downed;
     this.updatePerks(dt);
     this.updatePower(dt);
     this.updateMerchant(dt);
@@ -895,7 +909,7 @@ export class UndeadMode {
     this.smoke.update(dt);
     // your flashlight (it's dark out here)
     const cam = G.camera;
-    this.flash.intensity = G.vitals.dead || G.titleMode() ? 0 : 38;
+    this.flash.intensity = (G.vitals.dead && !G.vitals.downed) || G.titleMode() ? 0 : 38;
     this.flash.position.copy(cam.position).add(_v.set(0.15, -0.12, 0).applyQuaternion(cam.quaternion));
     this.flashTarget.position.copy(cam.position).add(_v.set(0, 0, -10).applyQuaternion(cam.quaternion));
     if (this.shopOpen && (this.shopT = (this.shopT || 0) + dt) > 0.5) { this.shopT = 0; this.renderShop(); }

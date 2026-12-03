@@ -805,11 +805,12 @@ body.touch #editor-panel .ed-keys { display: none; }
 body.touch #editor-panel .ed-pieces span { pointer-events: auto; }
 @media (max-width: 760px) { #editor-panel .ed-pieces span { padding: 4px 6px; font-size: 11px; } #editor-panel .ed-keys { display: none; } }
 
-/* VS Undead: downed (a friend can still get you up) */
-#death.downed { background: none; place-items: end center; padding-bottom: 14vh; pointer-events: none; }
-#death.downed .dc { background: rgba(16,20,24,.6); border-color: rgba(255,120,100,.35); }
-#death.downed.stable .dc { border-color: rgba(120,255,140,.45); }
-#death.downed.stable h2 { color: #8dffa0; }
+/* VS Undead: downed (you crawl and shoot; a friend can still get you up) */
+#death.downed { background: none; place-items: end center; padding-bottom: 20vh; pointer-events: none; animation: none; }
+#death.downed .dc { padding: 10px 20px; background: rgba(16,20,24,.55); border-color: rgba(255,120,100,.35); }
+#death.downed h2 { font-size: 20px; }
+#death.downed p { margin: 0; font-size: 13px; max-width: 420px; }
+body.downed #controls, body.downed #prompt { opacity: 0 !important; }
 
 /* VS Undead update 2: the Stalker's hunt timer, perks, revives */
 #vs-hunt { position: absolute; left: 50%; top: 168px; transform: translateX(-50%); text-align: center; color: #fff; text-shadow: 0 2px 10px rgba(0,0,0,.95); pointer-events: none; }
@@ -843,8 +844,8 @@ body.touch #vs-perks { top: calc(env(safe-area-inset-top) + 44px); right: 90px; 
 .vs-downtag i { display: block; width: 14px; height: 14px; margin: 0 auto 2px; background: linear-gradient(#ff8a7a, #ff8a7a) center / 100% 30% no-repeat, linear-gradient(#ff8a7a, #ff8a7a) center / 30% 100% no-repeat; }
 .vs-downtag b { display: block; font-size: 13px; }
 .vs-downtag span { display: block; font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; opacity: .85; }
-.vs-downtag.stable { background: rgba(10,70,20,.72); border-color: rgba(120,255,140,.6); animation: none; }
-.vs-downtag.stable i { background: linear-gradient(#8dffa0, #8dffa0) center / 100% 30% no-repeat, linear-gradient(#8dffa0, #8dffa0) center / 30% 100% no-repeat; }
+.vs-downtag.dead { background: rgba(30,34,38,.78); border-color: rgba(140,255,120,.5); animation: none; }
+.vs-downtag.dead i { background: linear-gradient(#9cff6a, #9cff6a) center / 100% 30% no-repeat, linear-gradient(#9cff6a, #9cff6a) center / 30% 100% no-repeat; }
 .vs-downtag.behind { display: none; }
 @keyframes vsdown { to { box-shadow: 0 0 18px rgba(255,80,60,.6); } }
 body.vs-cine #hud > #vs-hunt { visibility: hidden; }

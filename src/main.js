@@ -967,16 +967,16 @@ function frame() {
   const ts = net.guest ? net.hostTimeScale : world.timeScale;
   const wdt = dt * ts;
 
-  touch.update(dt, { tool: toolbox.active, useVisible: !!lastFocused || !!vehicles.driving, xrayMode: hud.xrayOpen ? settings.get('xrayMode') : 'off' });
+  touch.update(dt, { tool: toolbox.active, useVisible: !!lastFocused || !!vehicles.driving || !!undead?.revives?.target, xrayMode: hud.xrayOpen ? settings.get('xrayMode') : 'off' });
   const cine = !!undead.boss?.cine;         // VS Undead: the boss's entrance plays like a cutscene
-  player.update(dt, input, playing && !toolboxOpen && !touch.portrait && !vitals.dead && !cine);
+  player.update(dt, input, playing && !toolboxOpen && !touch.portrait && (!vitals.dead || vitals.downed) && !cine);   // downed: you crawl
   if (titleMode) title.update(dt);         // cinematic camera on the title screen
   player.aiming = false;                   // the gun in your hands sets it again
   // vehicles: the one you drive, cars rolling to a stop, hitting people; then the chase camera
   vehicles.update(dt, input, playing && !toolboxOpen && !touch.portrait && !vitals.dead);
   if (vehicles.driving) vehicles.updateCamera(dt);
   else if (vehicles.collidePlayer()) player.updateCamera(0, 0);
-  toolbox.update(dt, input, playing && !vitals.dead && !vehicles.driving && !cine, wdt); // tools aim before the physics step
+  toolbox.update(dt, input, playing && (!vitals.dead || vitals.downed) && !vehicles.driving && !cine, wdt); // tools aim before the physics step
   net.update(dt);                          // multiplayer: other players, and a friend's copy of the host's world
   if (net.guest) ragdolls.updateReplica(wdt);
   else { physics.update(dt, ts); ragdolls.update(wdt); }
@@ -1015,7 +1015,7 @@ function frame() {
   net.flush();                      // multiplayer: send this frame's updates
   map.cull(camera);
   updateBatches(scene, camera);     // ragdoll parts and the marks on them, drawn instanced
-  if (titleMode || vitals.dead || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
+  if (titleMode || (vitals.dead && !vitals.downed) || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
   else graphics.render(t.scene, t.camera);
   drawCalls = renderer.info.render.calls; renderer.info.reset();   // the whole frame's (shadows and view model included)
   if (thumbWanted) { const cb = thumbWanted; thumbWanted = null; cb(snapshotThumb()); }
