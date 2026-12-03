@@ -50,7 +50,7 @@ export class PlayerController {
   }
 
   get height() { return P.height + (P.crouchHeight - P.height) * this.crouch; }
-  get eyeHeight() { return P.eyeHeight + (P.crouchEyeHeight - P.eyeHeight) * this.crouch; }
+  get eyeHeight() { const e = P.eyeHeight + (P.crouchEyeHeight - P.eyeHeight) * this.crouch; return e + (0.42 - e) * (this.proneK || 0); }
 
   lookDir(out = new THREE.Vector3()) { return this.camera.getWorldDirection(out); }
 
@@ -94,9 +94,13 @@ export class PlayerController {
     // Ctrl only crouches when the keyboard is locked (fullscreen in Chrome/Edge); otherwise
     // Ctrl+W would close the tab, so C is the always-safe crouch key.
     this.wantsCrouch = active && (input.isDown('KeyC') || (input.keyboardLocked && input.isDown('ControlLeft')));
-    this.sprinting = active && moving && input.isDown('ShiftLeft') && fz < -0.5 && !this.aiming && this.crouch < 0.5;
+    // downed (VS Undead with friends): flat on the ground, crawling
+    this.proneK = (this.proneK || 0) + ((this.downed ? 1 : 0) - (this.proneK || 0)) * damp(6, dt);
+    if (this.downed) this.wantsCrouch = true;
+    this.sprinting = active && moving && input.isDown('ShiftLeft') && fz < -0.5 && !this.aiming && this.crouch < 0.5 && !this.downed;
     let speed = (this.sprinting ? P.sprintSpeed : P.walkSpeed * analog) * (this.speedMul || 1);   // speedMul: VS Undead's Fleet Foot perk
     if (this.crouch > 0.5) speed = P.crouchSpeed;
+    if (this.downed) speed = 0.85 * analog;
     if (this.aiming) speed *= P.adsSpeedMul;
 
     // ---------- Acceleration / friction ----------
@@ -113,7 +117,7 @@ export class PlayerController {
     // ---------- Jump ----------
     this.coyote = this.onGround ? P.coyoteTime : this.coyote - dt;
     this.jumpBuf = active && input.wasPressed('Space') ? P.jumpBuffer : this.jumpBuf - dt;
-    if (this.jumpBuf > 0 && this.coyote > 0 && this.crouch < 0.6) {
+    if (this.jumpBuf > 0 && this.coyote > 0 && this.crouch < 0.6 && !this.downed) {
       this.vel.y = P.jumpSpeed;
       this.onGround = false; this.coyote = 0; this.jumpBuf = 0;
     }

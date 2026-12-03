@@ -960,7 +960,7 @@ export class Net {
   myState() {
     const g = this.g, pl = g.player;
     return { id: this.me.id, x: pl.pos.x, y: pl.pos.y, z: pl.pos.z, yaw: pl.yaw, pitch: pl.pitch, crouch: pl.crouch, tool: g.toolbox.index,
-      flags: (pl.onGround ? 1 : 0) | (pl.sprinting ? 2 : 0) | (pl.aiming ? 4 : 0) | (g.vitals.dead ? 8 : 0) | (g.vitals.downed ? 16 : 0) | (g.vitals.stable ? 32 : 0) };
+      flags: (pl.onGround ? 1 : 0) | (pl.sprinting ? 2 : 0) | (pl.aiming ? 4 : 0) | (g.vitals.dead ? 8 : 0) | (g.vitals.downed ? 16 : 0) };
   }
   writePlayer(w, s) {
     w.u8(s.id); w.f32(s.x); w.f32(s.y); w.f32(s.z); w.f32(s.yaw); w.i16(s.pitch * 10000); w.u8(Math.round(Math.min(1, Math.max(0, s.crouch)) * 255)); w.u8(s.tool & 255); w.u8(s.flags);
