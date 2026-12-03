@@ -218,11 +218,11 @@ export class UndeadMode {
     G.vitals.downable = () => this.active && this.players().length > 1 && (this.phase === 'wave' || this.phase === 'boss');
     G.vitals.onDown = (revived) => {
       if (!revived) this.pop('You\'re down: crawl, keep shooting, and get a friend to bandage you', 'big');
-      // down, you've only got your guns: the pistol if you weren't holding one
+      // down, you've only got your M1911
       const t = G.toolbox.active;
       this.barSaved = [...G.toolbox.bar];
       G.toolbox.refreshAllowed();
-      if (!t || !AMMO_OF[t.name]) G.toolbox.equip(G.tools.indexOf(G.pistol));
+      if (t !== G.pistol) G.toolbox.equip(G.tools.indexOf(G.pistol));
     };
     // shotguns: weaker pellets that lose power sooner, and it takes more of them to blow a head apart
     Object.assign(G.ballistics, { pelletRange: 16, pelletMul: 0.8, pointBlankN: 6, pointBlankRange: 3 });
@@ -268,8 +268,8 @@ export class UndeadMode {
     for (const t of G.tools) if (t.name === 'M1911') t.refill?.();
     G.pistol.mag = 7; G.pistol.chambered = true; G.pistol.slideLocked = false;
     for (const t of G.tools) { if (t.mag !== undefined && t.S?.mag) t.refill(); }
-    // while you're down you can only use your guns
-    G.toolbox.setAllowed((t) => this.owned.has(t.name) && (!G.vitals.downed || !!AMMO_OF[t.name]));
+    // while you're down you only have your M1911
+    G.toolbox.setAllowed((t) => this.owned.has(t.name) && (!G.vitals.downed || t.name === 'M1911'));
     G.toolbox.setBar(START_TOOLS, 'M1911');
     G.vitals.armor = 0;
     G.gadgets.clear();
