@@ -16,6 +16,7 @@
 // after friends come next.
 import { cleanOutfit } from '../ragdoll/outfits.js';
 import { makeAcid } from '../mode/acid.js';
+import { makeElite } from '../mode/elites.js';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { openRoom, joinRoom, cleanCode, errorText } from './transport.js';
@@ -619,6 +620,7 @@ export class Net {
     const rec = { t: 'r+', id: r.netId, n: r.name, z: !!r.zombie, b: r.behavior === 'v2' ? 'v2' : 'classic', a: armor, pose, yaw: +(r.heading?.() || 0).toFixed(3) };
     if (r.outfit) rec.of = r.outfit;
     if (r.acid) rec.ac = 1;
+    if (r.elite) rec.el = r.elite;
     if (full) {
       rec.hs = healthSections(r.health);
       rec.hs.x = this.brainRecord(r);
@@ -1361,11 +1363,12 @@ export class Net {
   buildRagdoll(rec, replica = false) {
     const g = this.g;
     const P = rec.pose;
-    const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest };
+    const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest, shield: !!rec.a?.shield };
     const y = replica ? 0 : g.getMap().groundAt(P[0], P[2], P[1] + 0.3);
     const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n, outfit: cleanOutfit(rec.of) });
     if (replica) { r.netId = rec.id; r._netBuf = []; r.replica = true; }
     if (rec.ac) makeAcid(r);
+    if (rec.el) makeElite(r, rec.el);
     for (let i = 0; i < NPARTS; i++) {
       const b = r.parts[PARTS[i].name].body, j = i * 7;
       b.position.set(P[j], P[j + 1], P[j + 2]);

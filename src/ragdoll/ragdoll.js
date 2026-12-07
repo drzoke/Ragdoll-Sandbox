@@ -50,7 +50,14 @@ export const ARMOR_MATERIALS = {
   strap: new THREE.MeshStandardMaterial({ color: 0x24271f, roughness: 0.9, metalness: 0 }),
   pouch: new THREE.MeshStandardMaterial({ color: 0x474d3c, roughness: 0.92, metalness: 0 }),
 };
-export const ARMOR_HP = { helmet: 100, vest: 220 };
+export const ARMOR_HP = { helmet: 100, vest: 220, shield: 420 };
+export const ARMOR_NAMES = { helmet: 'Helmet', vest: 'Vest', shield: 'Shield' };
+// the riot shield: clear polycarbonate in a black rim, with a white band across it
+const SHIELD_MATERIALS = {
+  pane: new THREE.MeshStandardMaterial({ color: 0xb8d0e0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.32, depthWrite: false, side: THREE.DoubleSide }),
+  rim: new THREE.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6, metalness: 0.1 }),
+  band: new THREE.MeshStandardMaterial({ color: 0xe8ecef, roughness: 0.5, transparent: true, opacity: 0.85 }),
+};
 
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _qa = new THREE.Quaternion();
 const _v = new THREE.Vector3(), _w = new THREE.Vector3();
@@ -215,6 +222,7 @@ export class Ragdoll {
     this.armor = {};
     if (armor?.helmet) this.addArmor('helmet');
     if (armor?.vest) this.addArmor('vest');
+    if (armor?.shield) this.addArmor('shield');
 
     // Classic behaviour, or the experimental V2 that notices the player (hands up, fleeing...)
     this.behavior = behavior === 'v2' ? 'v2' : 'classic';
@@ -296,6 +304,25 @@ export class Ragdoll {
         const strap = mk(new THREE.BoxGeometry(0.008, 0.11, 0.014), M.strap, 'head', false);
         strap.position.set(sx * 0.098, -0.04, 0.028); strap.rotation.set(-0.35, 0, sx * -0.18);
       }
+    } else if (kind === 'shield') {
+      // a riot shield held in front of the body (it rides on the chest): stops rounds from the front
+      const S = SHIELD_MATERIALS, W = 0.58, H = 0.98, T = 0.022;
+      const holder = new THREE.Group();
+      holder.position.set(0, -0.2, 0.34);
+      this.parts.chest.group.add(holder);
+      all.push(holder);
+      const pane = mk(new THREE.BoxGeometry(W, H, T), S.pane, 'chest', true, holder);
+      pane.castShadow = false;
+      pane.renderOrder = 2;
+      for (const [w, h, x, y] of [[W + 0.03, 0.03, 0, H / 2], [W + 0.03, 0.03, 0, -H / 2], [0.03, H, W / 2, 0], [0.03, H, -W / 2, 0]]) {
+        const e = mk(new THREE.BoxGeometry(w, h, T + 0.012), S.rim, 'chest', true, holder);
+        e.position.set(x, y, 0);
+      }
+      const band = mk(new THREE.BoxGeometry(W - 0.02, 0.08, T + 0.004), S.band, 'chest', false, holder);
+      band.position.set(0, 0.2, 0);
+      band.castShadow = false;
+      const grip = mk(new THREE.BoxGeometry(0.16, 0.035, 0.05), S.rim, 'chest', false, holder);
+      grip.position.set(0, 0.02, -0.035);
     } else {
       const chest = PART_BY_NAME.chest.size, ab = PART_BY_NAME.abdomen.size;
       const front = mk(new RoundedBoxGeometry(chest[0] + 0.03, chest[1] + 0.02, chest[2] + 0.05, 2, 0.03), M.vest, 'chest');

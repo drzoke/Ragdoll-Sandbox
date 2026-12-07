@@ -163,7 +163,7 @@ export class Chainsaw {
       b.applyImpulse(new CANNON.Vec3(dir.x * 1.2 + rnd(1.2), dir.y * 1.2 + rnd(1.2), dir.z * 1.2 + rnd(1.2)), new CANNON.Vec3(a.point.x - b.position.x, a.point.y - b.position.y, a.point.z - b.position.z));
       this.gore.sparks(a.point, a.normal, 5);
       if (ar.hp <= 0) {
-        r.health.log(`${a.armor === 'helmet' ? 'Helmet' : 'Vest'} sawn through`, 'warn');
+        r.health.log(`${{ helmet: 'Helmet', vest: 'Vest', shield: 'Shield' }[a.armor] || 'Armour'} sawn through`, 'warn');
         this.gore.sparks(a.point, a.normal, 30);
         r.removeArmor(a.armor);
       }

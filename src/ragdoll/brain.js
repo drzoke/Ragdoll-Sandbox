@@ -344,7 +344,8 @@ export class Brain {
     const steer = clamp(wrapAngle(away - heading), -1, 1) * 0.6 * awake;
     for (const n of ['chest', 'abdomen', 'pelvis']) r.parts[n].body.angularVelocity.y += (steer - r.parts[n].body.angularVelocity.y) * 0.1;
     const armPower = Math.max(armL, armR);
-    this.phase += dt * 3.2 * (0.5 + 0.5 * armPower);
+    const cm = this.crawlMul || 1;
+    this.phase += dt * 3.2 * (0.5 + 0.5 * armPower) * Math.sqrt(cm);
     for (const s of ['L', 'R']) {
       const ph = s === 'L' ? this.phase : this.phase + Math.PI;
       const ac = s === 'L' ? armL : armR;
@@ -362,7 +363,7 @@ export class Brain {
     S.pelvis = 0.25 * awake; S.abdomen = 0.4 * awake; S.chest = 0.45 * awake; S.head = 0.4 * awake;
     const cp = r.bodyPos('chest');
     // Each arm pull gives a surge forward.
-    const speed = 0.6 * armPower * (1 - 0.4 * painF) * (0.25 + 0.75 * Math.max(0, -Math.cos(this.phase * 2)));
+    const speed = 0.6 * cm * armPower * (1 - 0.4 * painF) * (0.25 + 0.75 * Math.max(0, -Math.cos(this.phase * 2)));
     const fwd = _v.set(Math.sin(this.crawlYaw), 0, Math.cos(this.crawlYaw));
     r.chestTarget = new THREE.Vector3(cp.x, this.gy + 0.2, cp.z);
     r.chestTargetVel.copy(fwd).multiplyScalar(speed);
