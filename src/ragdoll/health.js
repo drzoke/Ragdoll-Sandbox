@@ -985,9 +985,10 @@ export class Health {
       for (const n of ['chest', 'abdomen', 'pelvis']) if (P[n]) dmg += (P[n].attached ? P[n].maxTissue - P[n].tissue : P[n].maxTissue) + (P[n].overkill || 0) * (this.bodyResist || 1);
       if (dmg >= this.bodyDeath) {
         this.alive = false;
-        this.deathCause = 'Torn apart';
+        const fire = this.burningT > 0;
+        this.deathCause = fire ? 'Burned' : 'Torn apart';
         this.consciousness = 0;
-        this.log('Put down (torn apart)');
+        this.log(fire ? 'Put down (burned)' : 'Put down (torn apart)');
         return;
       }
     }

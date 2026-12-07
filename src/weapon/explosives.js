@@ -4,12 +4,16 @@ import { GROUP } from '../core/physics.js';
 import { canvasTexture, rand, clamp } from '../core/util.js';
 import { GRENADE_DAMPING } from './grenade.js';
 import { buildGrenade } from './grenadeModel.js';
+import { THROWABLES, flameTexture } from './throwables.js';
 import { settings } from '../settings.js';
 
 const FUSE = 3.0;        // s (world time: slow motion stretches it)
 const RADIUS = 6.5;      // blast radius (m)
 const SHRAPNEL = 48;        // random fragments (plus ones that are aimed at nearby bodies)
 const BURN_RADIUS = 2.6;    // fireball heat (m)
+// molotov fire: a patch that spreads out where the bottle breaks, and burns for a while
+const FIRE = { radius: 2.2, life: 10, grow: 1.1, playerDps: 14, burnFor: 6 };
+const FLASH_RANGE = 16;     // a flashbang blinds and stuns up to here (m)
 
 // ---------------------------------------------------------------- textures
 export function puffTexture(hot) {
@@ -61,6 +65,14 @@ export class Explosives {
     this.template = buildGrenade();
     this.template.pinGroup.visible = false;
     this.template.spoon.visible = false;
+    this.templates = { frag: this.template };
+    this.fires = [];          // molotov fire patches
+    this.burning = new Map(); // ragdoll -> { t, acc, flames }
+    this.tex.flame = flameTexture();
+    // fire light (made up front: adding lights later makes every material recompile)
+    this.fireLights = [0, 1].map(() => { const L = new THREE.PointLight(0xff8a30, 0, 14, 1.7); scene.add(L); return L; });
+    this.blind = 0; this.blindHold = 0;    // a flashbang in your eyes
+    this.whiteout = null;
     this.light = new THREE.PointLight(0xffa64a, 0, 45, 1.6);
     scene.add(this.light);
     this.lightT = 9;
@@ -81,31 +93,78 @@ export class Explosives {
   meshes() { return this.live.flatMap((g) => g.mesh.children.filter((o) => o.isMesh && o.visible)); }
 
   // ---------------------------------------------------------------- grenades
-  throwGrenade(pos, vel, spin, owner = 0) {
-    const mesh = this.template.root.clone(true);
+  /** The model a kind of throwable is drawn with (pin and lever off). */
+  templateFor(type) {
+    if (this.templates[type]) return this.templates[type];
+    const t = THROWABLES[type].build();
+    t.pinGroup.visible = false; t.spoon.visible = false;
+    if (t.flame) t.flame.visible = true;     // a molotov flies with its rag burning
+    return (this.templates[type] = t);
+  }
+
+  throwGrenade(pos, vel, spin, owner = 0, type = 'frag') {
+    if (!THROWABLES[type]) type = 'frag';
+    const spec = THROWABLES[type];
+    const tpl = this.templateFor(type);
+    const mesh = tpl.root.clone(true);
     mesh.traverse((o) => { o.userData = {}; });
     const body = new CANNON.Body({
-      mass: 0.4, material: this.physics.materials.grenade, linearDamping: GRENADE_DAMPING, angularDamping: 0.35,
+      mass: spec.mass, material: this.physics.materials.grenade, linearDamping: GRENADE_DAMPING, angularDamping: 0.35,
       collisionFilterGroup: GROUP.DEBRIS, collisionFilterMask: GROUP.STATIC | GROUP.RAGDOLL | GROUP.DEBRIS,
     });
-    body.addShape(new CANNON.Sphere(0.034));
+    body.addShape(new CANNON.Sphere(spec.radius));
     body.reportContacts = true;      // update() reads its contacts (world.contacts) to settle it on the floor
     body.position.set(pos.x, pos.y, pos.z);
     body.velocity.set(vel.x, vel.y, vel.z);
     body.angularVelocity.set(spin.x, spin.y, spin.z);
     this.physics.world.addBody(body);
-    const g = { mesh, body, fuse: FUSE, lastClink: 0, smokeT: 0, owner };
+    const g = { mesh, body, fuse: type === 'frag' ? FUSE : spec.fuse, lastClink: 0, smokeT: 0, owner, type, age: 0, dir: new THREE.Vector3(vel.x, 0, vel.z) };
+    if (type === 'molotov') g.flame = mesh.getObjectByName('flame');
+    if (type === 'sticky') { g.lamp = mesh.getObjectByName('lamp'); if (g.lamp) g.lamp.material = g.lamp.material.clone(); }
     this.byBody.set(body, g);
     // the ball mesh is what bullets / fists / the grab tool find
     mesh.traverse((o) => { if (o.isMesh) o.userData.grenade = g; });
     body.addEventListener('collide', (e) => {
       const v = Math.abs(e.contact.getImpactVelocityAlongNormal());
       const now = performance.now();
+      if (g.remote || g.dead) return;
+      // a molotov breaks on the first real knock; a sticky bomb sticks to whatever it touches
+      if (type === 'molotov' && v > 1.2 && g.age > 0.04) { g.fuse = 0; return; }
+      if (type === 'sticky' && !g.stuck && g.age > 0.03) { this.stick(g, e.body, e.contact); return; }
       if (v > 1 && now - g.lastClink > 90) { g.lastClink = now; this.audio.play(v > 3 ? 'clink' : 'thud'); }
     });
     this.scene.add(mesh);
     this.live.push(g);
     return g;
+  }
+
+  /**
+   * A sticky bomb touched something: it stays there. On a ragdoll it rides along on that body part
+   * (the physics body is taken out and the bomb follows the part); on the world it just stops.
+   */
+  stick(g, other, contact) {
+    let part = null;
+    if (other && other.mass > 0) {
+      for (const r of this.ragdolls.list) {
+        for (const [name, p] of Object.entries(r.parts)) if (p.body === other && !p.removed) { part = { r, name }; break; }
+        if (part) break;
+      }
+      if (!part) return;      // a loose gib or a can: it bounces off
+    }
+    g.stuck = true;
+    this.audio.play('stick');
+    const b = g.body;
+    if (part) {
+      const pb = part.r.parts[part.name].body;
+      const q = new THREE.Quaternion(pb.quaternion.x, pb.quaternion.y, pb.quaternion.z, pb.quaternion.w);
+      const inv = q.clone().invert();
+      g.stuckTo = { r: part.r, name: part.name, off: new THREE.Vector3(b.position.x - pb.position.x, b.position.y - pb.position.y, b.position.z - pb.position.z).applyQuaternion(inv), q: new THREE.Quaternion(b.quaternion.x, b.quaternion.y, b.quaternion.z, b.quaternion.w).premultiply(inv) };
+    }
+    // no more bouncing: frozen where it is (it follows its body part in update())
+    b.type = CANNON.Body.KINEMATIC;
+    b.mass = 0; b.updateMassProperties();
+    b.velocity.set(0, 0, 0); b.angularVelocity.set(0, 0, 0);
+    b.collisionResponse = false;
   }
 
   /** The spoon flies off when the grenade leaves the hand. */
@@ -128,7 +187,282 @@ export class Explosives {
     this.byBody.delete(g.body);
     this.scene.remove(g.mesh);
     this.live = this.live.filter((x) => x !== g);
-    this.explode(p, g.owner);
+    if (g.type === 'molotov') this.molotov(p, g.owner, g.dir, { seed: g.seed });
+    else if (g.type === 'flash') this.flashbang(p, g.owner);
+    else this.explode(p, g.owner);
+  }
+
+  // ---------------------------------------------------------------- molotov fire
+  /**
+   * The bottle breaks: burning fuel splashes out and spreads into a patch of fire (longer in the
+   * direction it was flying), which burns anything standing in it and sets bodies alight.
+   * ghost: a friend's copy of the host's fire (it only burns you; the host's game does the rest).
+   */
+  molotov(c, owner = 0, dir = null, { ghost = false, seed = 0 } = {}) {
+    const ground = this.gore.particles.surfaceHeight(c.x, c.y + 0.1, c.z);
+    const at = new THREE.Vector3(c.x, ground, c.z);
+    const d = dir && dir.lengthSq() > 1e-4 ? dir.clone().setY(0).normalize() : new THREE.Vector3(0, 0, 1);
+    this.audio.play('bottle');
+    this.audio.play('ignite', 1);
+    // the splash: the main pool and a few tongues of fire running on ahead of it
+    let s = (seed || 1) * 9301 + 49297;
+    const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
+    const side = new THREE.Vector3(-d.z, 0, d.x);
+    const spots = [{ p: at.clone(), r: FIRE.radius, delay: 0 }];
+    for (let i = 0; i < 4; i++) {
+      const fwd = 0.9 + i * 0.75 + rnd() * 0.5, lat = (rnd() - 0.5) * 1.8;
+      const p = at.clone().addScaledVector(d, fwd).addScaledVector(side, lat);
+      p.y = this.gore.particles.surfaceHeight(p.x, ground + 0.3, p.z);
+      spots.push({ p, r: FIRE.radius * (0.65 - i * 0.08), delay: 0.12 + i * 0.12 });
+    }
+    const fire = { at, spots, age: 0, life: FIRE.life, owner, ghost, flames: [], tick: 0, light: null };
+    // flames: sprites spread over the patch, each flickering and rising
+    for (const sp of spots) {
+      const n = sp === spots[0] ? 16 : 7;
+      for (let i = 0; i < n; i++) {
+        const a = rnd() * Math.PI * 2, rr = Math.sqrt(rnd()) * sp.r * 0.85;
+        const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.flame, color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0 }));
+        f.position.set(sp.p.x + Math.cos(a) * rr, sp.p.y, sp.p.z + Math.sin(a) * rr);
+        f.userData = { base: f.position.clone(), ph: rnd() * 10, size: 0.5 + rnd() * 0.7, delay: sp.delay + rnd() * 0.25, d: rr / sp.r };
+        this.scene.add(f);
+        fire.flames.push(f);
+      }
+    }
+    // a burst of fire on impact
+    for (let i = 0; i < 10; i++) {
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.fire, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 0.7, 0.35), transparent: true, depthWrite: false, opacity: 0.9 }));
+      const vel = new THREE.Vector3(rand(-1, 1), rand(0.5, 1.6), rand(-1, 1)).multiplyScalar(rand(1.5, 3.5)).addScaledVector(d, 2);
+      sp.position.copy(at).setY(ground + 0.3);
+      this.scene.add(sp);
+      this.fx.push({ s: sp, life: rand(0.5, 0.9), age: 0, fn: (f, k, dt) => { sp.position.addScaledVector(vel, dt); vel.multiplyScalar(1 - dt * 3); sp.scale.setScalar(0.8 + k * 1.8); sp.material.opacity = 0.85 * (1 - k); } });
+    }
+    // glass
+    for (let i = 0; i < 40 && this.sparks.length < this.maxSparks; i++) {
+      const v = new THREE.Vector3(rand(-1, 1), rand(0.2, 1), rand(-1, 1)).normalize().multiplyScalar(rand(2, 6));
+      this.sparks.push({ p: at.clone().setY(ground + 0.1), v, life: rand(0.3, 0.8), age: 0, floor: ground + 0.01 });
+    }
+    const free = this.fireLights.find((L) => !this.fires.some((f) => f.light === L)) || this.fireLights[0];
+    fire.light = free;
+    free.position.copy(at).setY(ground + 0.8).addScaledVector(d, 1);
+    this.fires.push(fire);
+    if (!ghost) this.ragdolls.alert(at, 20, 0.4, 'blast');
+    // scorched ground under it
+    for (const sp of spots) this.gore.decals.addScorch(new THREE.Vector3(sp.p.x, sp.p.y, sp.p.z), UP, sp.r * 0.9, 0.7);
+    this.onFire?.(at, d, seed, owner);
+    return fire;
+  }
+
+  /** Is (x, y, z) inside a fire patch right now? Returns how deep (0 = no, 1 = in the middle). */
+  inFire(fire, x, y, z) {
+    const grow = Math.min(1, fire.age / FIRE.grow);
+    const fade = fire.age > fire.life - 1.5 ? (fire.life - fire.age) / 1.5 : 1;
+    let best = 0;
+    for (const sp of fire.spots) {
+      if (fire.age < sp.delay) continue;
+      if (y < sp.p.y - 0.4 || y > sp.p.y + 1.6) continue;
+      const r = sp.r * grow * Math.max(0.3, fade);
+      const d = Math.hypot(x - sp.p.x, z - sp.p.z);
+      if (d < r) best = Math.max(best, 1 - (d / r) * 0.6);
+    }
+    return best;
+  }
+
+  /** A body catches fire (or keeps burning a while longer). ghost: just the flames (a friend's copy). */
+  setOnFire(r, t = FIRE.burnFor, ghost = false, owner = 0) {
+    if (!r || r.removed) return;
+    let b = this.burning.get(r);
+    if (!b) {
+      b = { t: 0, acc: 0, flames: [], ghost, owner };
+      for (let i = 0; i < 5; i++) {
+        const f = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.flame, color: 0xffb060, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0.85 }));
+        f.userData.part = ['chest', 'abdomen', 'head', 'thighL', 'upperArmR'][i];
+        f.userData.ph = Math.random() * 10;
+        this.scene.add(f);
+        b.flames.push(f);
+      }
+      this.burning.set(r, b);
+      if (!ghost) this.onIgnite?.(r, t);
+    } else if (!ghost && b.t < t - 1) this.onIgnite?.(r, t);
+    b.t = Math.max(b.t, t);
+    b.owner = owner || b.owner;
+    if (!ghost) b.ghost = false;
+  }
+
+  updateFire(dt) {
+    const P = this.player;
+    for (const fire of this.fires) {
+      fire.age += dt;
+      const grow = Math.min(1, fire.age / FIRE.grow);
+      const fade = fire.age > fire.life - 1.5 ? Math.max(0, (fire.life - fire.age) / 1.5) : 1;
+      const t = fire.age;
+      for (const f of fire.flames) {
+        const u = f.userData;
+        if (t < u.delay) continue;
+        const on = Math.min(1, (t - u.delay) * 4) * fade * (u.d <= grow + 0.05 ? 1 : 0);
+        const flick = 0.75 + 0.25 * Math.sin(t * 13 + u.ph) * Math.sin(t * 7.3 + u.ph * 2);
+        const h = u.size * flick * (1 - u.d * 0.35);
+        f.scale.set(h * 0.65, h, 1);
+        f.position.set(u.base.x + Math.sin(t * 2 + u.ph) * 0.04, u.base.y + h * 0.42, u.base.z);
+        f.material.opacity = 0.9 * on;
+      }
+      if (fire.light) fire.light.intensity = 9 * fade * Math.min(1, t * 3) * (0.8 + 0.2 * Math.sin(t * 17) * Math.sin(t * 5.3));
+      // smoke
+      fire.smokeT = (fire.smokeT || 0) - dt;
+      if (fire.smokeT <= 0 && fade > 0.2) { fire.smokeT = 0.18; const sp = fire.spots[Math.floor(Math.random() * fire.spots.length)]; this.wisp(sp.p.clone().add(new THREE.Vector3(rand(-0.6, 0.6), 0.9, rand(-0.6, 0.6))), 0.3); }
+      // it burns you (every game burns its own player)
+      if (fade > 0 && this.inFire(fire, P.pos.x, P.pos.y, P.pos.z) > 0) this.fireHurt = (this.fireHurt || 0) + dt * fade;
+      // and the bodies standing in it (the host's game)
+      fire.tick -= dt;
+      if (!fire.ghost && fire.tick <= 0 && fade > 0.1) {
+        fire.tick = 0.25;
+        for (const r of this.ragdolls.list) {
+          if (r.removed || r.hidden) continue;
+          for (const n of ['footL', 'footR', 'shinL', 'shinR', 'pelvis', 'chest']) {
+            const p = r.parts[n];
+            if (!p || p.removed) continue;
+            const q = p.body.position;
+            if (this.inFire(fire, q.x, q.y, q.z) > 0) { this.setOnFire(r, FIRE.burnFor, false, fire.owner); break; }
+          }
+        }
+      }
+    }
+    // the burns come in small bites (not a hurt sound every frame)
+    if (this.fireHurt >= 0.33) { P.hurt?.(FIRE.playerDps * this.fireHurt, { kind: 'fire' }); this.fireHurt = 0; }
+    for (const fire of this.fires) {
+      if (fire.age < fire.life) continue;
+      for (const f of fire.flames) { this.scene.remove(f); f.material.dispose(); }
+      if (fire.light) fire.light.intensity = 0;
+      fire.dead = true;
+    }
+    this.fires = this.fires.filter((f) => !f.dead);
+    // burning bodies: flames on them, smoke, and the burns (the host's game)
+    for (const [r, b] of this.burning) {
+      b.t -= dt;
+      const gone = r.removed || b.t <= 0;
+      for (const f of b.flames) {
+        const part = r.parts[f.userData.part];
+        if (gone || !part || part.removed) { f.visible = false; continue; }
+        f.visible = true;
+        const k = Math.min(1, b.t / 1.2);
+        const s = (0.45 + 0.2 * Math.sin(this.fxTime * 11 + f.userData.ph)) * k;
+        f.scale.set(s * 0.7, s, 1);
+        f.position.copy(part.group.position).add(_v.set(Math.sin(this.fxTime * 3 + f.userData.ph) * 0.04, s * 0.35, 0));
+      }
+      if (gone) {
+        if (r.health) r.health.burningT = 0;
+        for (const f of b.flames) { this.scene.remove(f); f.material.dispose(); }
+        this.burning.delete(r);
+        continue;
+      }
+      b.acc += dt;
+      if (b.acc < 0.3) continue;
+      b.acc = 0;
+      const chest = r.parts.chest;
+      if (chest && !chest.removed) this.wisp(chest.group.position, 0.3);
+      if (b.ghost || !r.health) continue;
+      // skin burns where the flames are, and the fire eats into the body (a zombie burns down in the end)
+      const names = ['chest', 'abdomen', 'pelvis', 'thighL', 'thighR', 'upperArmL', 'upperArmR', 'head'];
+      const n = names[Math.floor(Math.random() * names.length)];
+      const part = r.parts[n];
+      if (!part || part.removed) continue;
+      r.lastBy = b.owner ?? 0;
+      const h = r.health;
+      h.burningT = b.t;
+      h.burn(n, 0.09);
+      if (Math.random() < 0.4) this.gore.addBruise(r, n, part.group.position.clone(), 0.5, { burn: true });
+      if (h.undead) {
+        for (const t of ['chest', 'abdomen', 'pelvis']) {
+          const P2 = h.parts[t];
+          if (!P2) continue;
+          const dmg = 12;
+          if (P2.tissue > 0) P2.tissue = Math.max(0, P2.tissue - dmg); else P2.overkill = (P2.overkill || 0) + dmg;
+        }
+      }
+      // it spreads to the ones crowding round it
+      const cp = chest?.body.position;
+      if (cp) {
+        for (const o of this.ragdolls.list) {
+          if (o === r || o.removed || this.burning.has(o)) continue;
+          const oc = o.parts.chest?.body.position;
+          if (oc && Math.hypot(oc.x - cp.x, oc.z - cp.z) < 0.75 && Math.random() < 0.35) this.setOnFire(o, FIRE.burnFor * 0.8, false, b.owner);
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- flashbang
+  /**
+   * A blinding flash and a bang. Whoever has it in view goes white for a few seconds (worse the
+   * closer it is and the more you were looking at it); zombies and ragdolls that saw it are stunned.
+   * ghost: a friend's copy (only the flash and what it does to you).
+   */
+  flashbang(c, owner = 0, { ghost = false } = {}) {
+    const T = this.tex;
+    const dist = this.camera.position.distanceTo(c);
+    this.audio.play('flashbang', Math.max(0.3, 1.2 - dist / 40));
+    this.player.addShake?.(Math.max(0, 1 - dist / 25) * 0.6);
+    this.light.position.copy(c).add(new THREE.Vector3(0, 0.3, 0));
+    this.lightT = 0; this.lightFlash = true;
+    const fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.flash, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 1, 1), transparent: true, depthWrite: false }));
+    fl.position.copy(c);
+    this.scene.add(fl);
+    this.fx.push({ s: fl, life: 0.25, age: 0, fn: (f, k) => { fl.scale.setScalar(5 + k * 4); fl.material.opacity = 1 - k; } });
+    for (let i = 0; i < 10; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.smoke, color: new THREE.Color(0.75, 0.75, 0.75), transparent: true, depthWrite: false, opacity: 0 }));
+      const vel = new THREE.Vector3(rand(-1, 1), rand(0.2, 1), rand(-1, 1)).multiplyScalar(rand(0.6, 1.6));
+      s.position.copy(c);
+      this.scene.add(s);
+      this.fx.push({ s, life: rand(2, 3.5), age: 0, fn: (f, k, dt) => { s.position.addScaledVector(vel, dt); vel.multiplyScalar(1 - dt * 1.5); s.scale.setScalar(0.5 + k * 1.8); s.material.opacity = 0.35 * (1 - k); } });
+    }
+    // you: how much of it you took in (distance, where you were looking, anything in between)
+    const eye = this.camera.getWorldPosition(new THREE.Vector3());
+    const to = c.clone().sub(eye), d = to.length();
+    if (d < FLASH_RANGE) {
+      const look = this.camera.getWorldDirection(new THREE.Vector3()).dot(to.normalize());
+      this.raycaster.set(eye, to); this.raycaster.far = d;
+      const cover = this.raycaster.intersectObjects(this.map.solidMeshes, false).some((hh) => hh.distance < d - 0.2);
+      this.raycaster.far = Infinity;
+      const k = cover ? 0 : Math.pow(1 - d / FLASH_RANGE, 0.8) * (0.3 + 0.7 * Math.max(0, look));
+      if (k > 0.05) {
+        this.blind = Math.max(this.blind, Math.min(1, k * 1.6));
+        this.blindHold = Math.max(this.blindHold, k * 3);
+        this.audio.play('ring', Math.min(1, k * 1.5));
+      }
+    }
+    if (ghost) return;
+    this.ragdolls.alert(c, 30, 0.5, 'blast');
+    // bodies that saw it: zombies stand there blinded, people drop
+    for (const r of this.ragdolls.list) {
+      if (r.removed || r.hidden || !r.health?.alive) continue;
+      const hp = r.parts.head?.body.position;
+      if (!hp) continue;
+      const hd = _v.set(hp.x, hp.y, hp.z).distanceTo(c);
+      if (hd > FLASH_RANGE * 0.8) continue;
+      this.raycaster.set(c, _d.copy(_v).sub(c).normalize()); this.raycaster.far = hd;
+      const cover = this.raycaster.intersectObjects(this.map.solidMeshes, false).some((hh) => hh.distance < hd - 0.2);
+      this.raycaster.far = Infinity;
+      if (cover) continue;
+      const k = 1 - hd / (FLASH_RANGE * 0.8);
+      r.lastBy = owner;
+      if (r.brain?.zombie) r.brain.stun = Math.max(r.brain.stun || 0, 2 + 4.5 * k);
+      else if (k > 0.35) r.brain?.fall?.();
+      if (hd < 2) r.health.blast?.('chest', 0.08, { dismember: false });
+    }
+    this.onFlash?.(c, owner);
+  }
+
+  /** A white screen that fades as your eyes recover. */
+  updateBlind(dt) {
+    if (this.blind <= 0 && !this.whiteout) return;
+    if (!this.whiteout) {
+      const el = document.createElement('div');
+      el.style.cssText = 'position:fixed;inset:0;background:#fff;pointer-events:none;z-index:40;opacity:0;';
+      document.body.appendChild(el);
+      this.whiteout = el;
+    }
+    if (this.blindHold > 0) this.blindHold -= dt;
+    else this.blind = Math.max(0, this.blind - dt * 0.35);
+    this.whiteout.style.opacity = String(Math.min(1, this.blind * 1.05));
   }
 
   explode(c, owner = 0) {
@@ -430,15 +764,45 @@ export class Explosives {
         if (Math.hypot(v.x, v.z) < 0.12 && Math.abs(v.y) < 0.3) { v.x = v.z = 0; w.set(0, 0, 0); }
       }
     }
+    this.fxTime = (this.fxTime || 0) + dt;
     for (const g of [...this.live]) {
+      g.age += dt;
+      // a sticky bomb on a body part rides along with it
+      const st = g.stuckTo;
+      if (st) {
+        const p = st.r.parts[st.name];
+        if (st.r.removed || !p || p.removed) { g.stuckTo = null; g.body.type = CANNON.Body.DYNAMIC; g.body.mass = THROWABLES.sticky.mass; g.body.updateMassProperties(); g.body.collisionResponse = true; }
+        else {
+          const pb = p.body, q = _q.set(pb.quaternion.x, pb.quaternion.y, pb.quaternion.z, pb.quaternion.w);
+          const w = _v.copy(st.off).applyQuaternion(q);
+          g.body.position.set(pb.position.x + w.x, pb.position.y + w.y, pb.position.z + w.z);
+          const gq = q.clone().multiply(st.q);
+          g.body.quaternion.set(gq.x, gq.y, gq.z, gq.w);
+        }
+      }
+      if (!g.stuck && g.body.velocity.lengthSquared() > 1) g.dir.set(g.body.velocity.x, 0, g.body.velocity.z);
       g.mesh.position.set(g.body.position.x, g.body.position.y, g.body.position.z);
       g.mesh.quaternion.set(g.body.quaternion.x, g.body.quaternion.y, g.body.quaternion.z, g.body.quaternion.w);
       if (!g.remote) g.fuse -= dt;     // a friend's copy of the host's grenade goes off when the host's does
-      // thin smoke wisp from the burning fuse
-      g.smokeT -= dt;
-      if (g.smokeT <= 0) { g.smokeT = 0.07; this.wisp(g.mesh.position); }
+      if (g.type === 'molotov') {
+        // the rag burns in flight
+        if (g.flame) { const f = 0.8 + Math.random() * 0.4; g.flame.scale.set(0.05 * f, 0.085 * f, 1); }
+      } else if (g.type === 'sticky') {
+        // a red light blinking faster and faster, with a beep
+        const left = Math.max(0, g.remote ? THROWABLES.sticky.fuse - g.age : g.fuse), rate = left < 1 ? 8 : left < 2 ? 4 : 2;
+        const on = Math.sin(g.age * rate * Math.PI * 2) > 0.3;
+        if (g.lamp) g.lamp.material.emissiveIntensity = on ? 4 : 0;
+        if (on && !g.wasOn) this.audio.play('beep', Math.max(0.15, 1 - this.camera.position.distanceTo(g.mesh.position) / 25));
+        g.wasOn = on;
+      } else {
+        // thin smoke wisp from the burning fuse
+        g.smokeT -= dt;
+        if (g.smokeT <= 0) { g.smokeT = 0.07; this.wisp(g.mesh.position); }
+      }
       if (g.fuse <= 0) this.detonate(g);
     }
+    this.updateFire(dt);
+    this.updateBlind(dt);
     for (const s of this.spoons) {
       if (s.rest) continue;
       s.age += dt;
@@ -468,7 +832,9 @@ export class Explosives {
     this.fx = this.fx.filter((f) => !f.dead);
     // flash light
     this.lightT += dt;
-    this.light.intensity = this.lightT < 0.35 ? 300 * Math.pow(1 - this.lightT / 0.35, 2.2) : 0;
+    this.light.intensity = this.lightT < 0.35 ? 300 * Math.pow(1 - this.lightT / 0.35, 2.2) * (this.lightFlash ? 2.5 : 1) : 0;
+    if (this.lightT >= 0.35) this.lightFlash = false;
+    this.light.color.setHex(this.lightFlash ? 0xf4f6ff : 0xffa64a);
     // sparks
     let n = 0;
     for (const s of this.sparks) {
@@ -511,6 +877,12 @@ export class Explosives {
     for (const s of this.spoons) this.scene.remove(s.mesh);
     this.spoons = [];
     this.smoulder = [];
+    for (const fire of this.fires) { for (const f of fire.flames) { this.scene.remove(f); f.material.dispose(); } if (fire.light) fire.light.intensity = 0; }
+    this.fires = [];
+    for (const b of this.burning.values()) for (const f of b.flames) { this.scene.remove(f); f.material.dispose(); }
+    this.burning.clear();
+    this.blind = 0; this.blindHold = 0;
+    if (this.whiteout) this.whiteout.style.opacity = '0';
   }
 }
 

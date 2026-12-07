@@ -369,8 +369,8 @@ export class Net {
       case 'throw': {
         const v = (x) => new THREE.Vector3(...x);
         if (g.canThrow && !g.canThrow(p)) break;
-        g.explosives.throwGrenade(v(r.p), v(r.v), v(r.s), p.id);
-        g.explosives.spawnSpoon(v(r.sp), v(r.sv));
+        g.explosives.throwGrenade(v(r.p), v(r.v), v(r.s), p.id, r.ty || 'frag');
+        if (r.sp) g.explosives.spawnSpoon(v(r.sp), v(r.sv));
         break;
       }
       case 'act': {
@@ -639,7 +639,9 @@ export class Net {
 
   nadeRecord(n) {
     const b = n.body;
-    return { t: 'b+', id: n.netId, k: 'nade', p: [b.position.x, b.position.y, b.position.z], v: [b.velocity.x, b.velocity.y, b.velocity.z] };
+    const rec = { t: 'b+', id: n.netId, k: 'nade', p: [b.position.x, b.position.y, b.position.z], v: [b.velocity.x, b.velocity.y, b.velocity.z] };
+    if (n.type && n.type !== 'frag') rec.ty = n.type;
+    return rec;
   }
 
   /** Wrap the host's game so what friends need to see is sent. Inert unless hosting. */
@@ -718,9 +720,17 @@ export class Net {
     };
     const detonate = ex.detonate;
     ex.detonate = function (n) {
-      if (self.host && !n.dead && n.netId !== undefined) { const p = n.body.position; self.emit({ t: 'boom', id: n.netId, p: [p.x, p.y, p.z] }); }
+      if (self.host && !n.dead && n.netId !== undefined) {
+        const p = n.body.position;
+        n.seed = 1 + Math.floor(Math.random() * 100000);
+        const e = { t: 'boom', id: n.netId, p: [p.x, p.y, p.z] };
+        if (n.type && n.type !== 'frag') { e.ty = n.type; e.d = [n.dir.x, n.dir.z]; e.sd = n.seed; }
+        self.emit(e);
+      }
       return detonate.call(this, n);
     };
+    // bodies set alight (friends see the flames)
+    ex.onIgnite = (r, t) => { if (self.host && r.netId !== undefined) self.emit({ t: 'burn', id: r.netId, d: +t.toFixed(1) }); };
     const exClear = ex.clear;
     ex.clear = function () {
       if (self.host) for (const n of this.live) if (n.netId !== undefined) self.emit({ t: 'b-', id: n.netId });
@@ -825,9 +835,12 @@ export class Net {
   requestCleanUp() { this.reqOut.push({ t: 'cleanUp' }); }
   requestRemoveVehicles() { this.reqOut.push({ t: 'removeV' }); }
   toolAllowed() { return true; }
-  requestThrow(pos, vel, spin, spoonPos, spoonVel) {
+  requestThrow(pos, vel, spin, spoonPos, spoonVel, type = 'frag') {
     const a = (v) => [v.x, v.y, v.z];
-    this.reqOut.push({ t: 'throw', p: a(pos), v: a(vel), s: a(spin), sp: a(spoonPos), sv: a(spoonVel) });
+    const r = { t: 'throw', p: a(pos), v: a(vel), s: a(spin) };
+    if (spoonPos) { r.sp = a(spoonPos); r.sv = a(spoonVel); }
+    if (type !== 'frag') r.ty = type;
+    this.reqOut.push(r);
   }
 
   /** Friend: what an item did (a punch, a cut, a bandage, a grab...), for the host's game to do. */
@@ -1289,9 +1302,13 @@ export class Net {
       case 'b-': this.removeBody(e.id); break;
       case 'boom': {
         this.removeBody(e.id);
-        g.explosives.explodeVisual(new THREE.Vector3(...e.p), true);
+        const at = new THREE.Vector3(...e.p);
+        if (e.ty === 'molotov') g.explosives.molotov(at, 0, e.d ? new THREE.Vector3(e.d[0], 0, e.d[1]) : null, { ghost: true, seed: e.sd });
+        else if (e.ty === 'flash') g.explosives.flashbang(at, 0, { ghost: true });
+        else g.explosives.explodeVisual(at, true);
         break;
       }
+      case 'burn': { const r = this.ragById.get(e.id); if (r) g.explosives.setOnFire(r, e.d, true); break; }
       case 'spoon': g.explosives.spawnSpoon(new THREE.Vector3(...e.p), new THREE.Vector3(...e.v)); break;
       case 'shot': {
         if (e.p === this.me.id && !e.x?.snd) break;       // our own: already shown (a sentry gun's aren't)
@@ -1449,7 +1466,7 @@ export class Net {
         if (r?.armor?.helmet) r.armor.helmet.dropped = false;
         if (r) { const last = g.gore.gibs[g.gore.gibs.length - 1]; g.gore.dropHelmet(r, pos, vel); const n = g.gore.gibs[g.gore.gibs.length - 1]; if (n !== last) x = n; }
       } else if (e.k === 'nade') {
-        x = g.explosives.throwGrenade(pos, vel, new THREE.Vector3());
+        x = g.explosives.throwGrenade(pos, vel, new THREE.Vector3(), 0, e.ty || 'frag');
         if (x) x.remote = true;
       }
     } finally { this.allowBodies = false; }

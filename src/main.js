@@ -216,21 +216,26 @@ const medkit = new Medkit(near);
 const defib = new Defibrillator({ ...near, mainScene: scene });
 const throwRay = new THREE.Raycaster();
 const throwArc = new ThrowArc(scene, () => [...map.solidMeshes, ...ragdolls.meshes()]);
-const grenade = new GrenadeTool({
+const throwOpts = {
   mainCamera: camera, player, audio, environment: scene.environment, arc: throwArc,
-  onThrow: (pos, vel, spin, { right }) => {
+  onThrow: (pos, vel, spin, { right, type = 'frag' }) => {
     // never spawn the grenade inside a wall you're standing against
     const eye = camera.getWorldPosition(new THREE.Vector3());
     const to = pos.clone().sub(eye);
     throwRay.set(eye, to.clone().normalize()); throwRay.far = to.length() + 0.08;
     const hit = throwRay.intersectObjects(map.solidMeshes, false)[0];
     if (hit) pos.copy(hit.point).addScaledVector(to.normalize(), -0.1);
-    const spoonPos = pos.clone().add(new THREE.Vector3(0, 0.05, 0)), spoonVel = vel.clone().multiplyScalar(0.35).addScaledVector(right, 1.8).add(new THREE.Vector3(0, 2.2, 0));
-    if (net.guest) { net.requestThrow(pos, vel, spin, spoonPos, spoonVel); return; }   // the host's game throws it
-    explosives.throwGrenade(pos, vel, spin);
-    explosives.spawnSpoon(spoonPos, spoonVel);
+    // only the frag and the flashbang have a lever that flies off
+    const lever = type === 'frag' || type === 'flash';
+    const spoonPos = lever ? pos.clone().add(new THREE.Vector3(0, 0.05, 0)) : null, spoonVel = lever ? vel.clone().multiplyScalar(0.35).addScaledVector(right, 1.8).add(new THREE.Vector3(0, 2.2, 0)) : null;
+    if (net.guest) { net.requestThrow(pos, vel, spin, spoonPos, spoonVel, type); return; }   // the host's game throws it
+    explosives.throwGrenade(pos, vel, spin, 0, type);
+    if (lever) explosives.spawnSpoon(spoonPos, spoonVel);
   },
-});
+};
+const grenade = new GrenadeTool(throwOpts);
+const molotov = new GrenadeTool({ ...throwOpts, type: 'molotov' }), flashbang = new GrenadeTool({ ...throwOpts, type: 'flash' }), sticky = new GrenadeTool({ ...throwOpts, type: 'sticky' });
+const throwTools = [grenade, molotov, flashbang, sticky];
 // VS Undead: the merchant's guns, the mines and the sentry gun
 const autoOpts = { mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)) };
 const rifle = new AutoGun('rifle', autoOpts), smg = new AutoGun('smg', autoOpts), autoShotgun = new AutoGun('autoshotgun', autoOpts);
@@ -245,7 +250,7 @@ for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun,
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
 trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); trackMaterials(ZOMBIE_SKIN, { grime: false }); trackMaterials(ZOMBIE_JOINT, { grime: false });
-trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterials(shotgun.gun.root); trackMaterials(sniper.gun.root); trackMaterials(sniper.mag); trackMaterials(musket.gun.root); trackMaterials(grenade.model.root);
+trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterials(shotgun.gun.root); trackMaterials(sniper.gun.root); trackMaterials(sniper.mag); trackMaterials(musket.gun.root); for (const t of throwTools) trackMaterials(t.model.root);
 trackMaterials(explosives.template.root);
 for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
 for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
@@ -255,7 +260,7 @@ for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false 
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball, editor];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball, editor];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -819,7 +824,7 @@ function updatePlayerInfo() {
   const t = toolbox.active, out = t.raise > 0.6 && !vehicles.driving;
   playerInfo.pos.copy(player.pos);
   playerInfo.alive = !vitals.dead;
-  playerInfo.armed = out && (t === pistol || t === shotgun || t === sniper || t === musket || t === machete || t === chainsaw || t === grenade || t === minigun || t === bow || t instanceof AutoGun);
+  playerInfo.armed = out && (t === pistol || t === shotgun || t === sniper || t === musket || t === machete || t === chainsaw || throwTools.includes(t) || t === minigun || t === bow || t instanceof AutoGun);
   playerInfo.melee = out && (t === machete || t === fists || t === chainsaw);
   playerInfo.aimedAt = lookedRagdoll;
   ragdolls.player = playerInfo;
@@ -1079,4 +1084,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

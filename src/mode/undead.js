@@ -52,6 +52,9 @@ export const SHOP = [
   { id: 'h_kit', cat: 'heal', name: 'First aid kit', desc: 'Back to full health.', cost: 300, heal: 100 },
   { id: 'h_armor', cat: 'heal', name: 'Body armour', desc: '50 armour (up to 100). It takes most of each hit until it is used up.', cost: 400, armor: 50 },
   { id: 'g_grenade', cat: 'gear', name: 'Grenades ×2', desc: 'Two frag grenades.', cost: 250, tool: 'Grenade', ammo: ['grenade', 2], stack: true },
+  { id: 'g_molotov', cat: 'gear', name: 'Molotovs ×2', desc: 'A patch of fire where it breaks. Zombies that walk through it burn down.', cost: 300, tool: 'Molotov', ammo: ['molotov', 2], stack: true },
+  { id: 'g_flash', cat: 'gear', name: 'Flashbangs ×2', desc: 'Blinds the zombies that see it for a few seconds. Look away.', cost: 200, tool: 'Flashbang', ammo: ['flash', 2], stack: true },
+  { id: 'g_sticky', cat: 'gear', name: 'Sticky bombs ×2', desc: 'Sticks to whatever it hits, a zombie included, and goes off 3 seconds later.', cost: 350, tool: 'Sticky Bomb', ammo: ['sticky', 2], stack: true },
   { id: 'g_mine', cat: 'gear', name: 'Proximity mines ×2', desc: 'Put one down; it goes off when a zombie steps near.', cost: 300, tool: 'Proximity Mine', ammo: ['mine', 2], stack: true },
   { id: 'g_snow', cat: 'gear', name: 'Snowballs ×10', desc: 'No damage, but a good one knocks a zombie over.', cost: 40, tool: 'Snowball', ammo: ['snow', 10], stack: true },
   { id: 'g_sentry', cat: 'gear', name: 'Sentry gun', desc: 'Set it up and it shoots every zombie it can see (180 rounds).', cost: 1200, tool: 'Sentry Gun', ammo: ['turret', 1], stack: true },
@@ -916,7 +919,10 @@ export class UndeadMode {
       const guns = ['w_smg', 'w_rifle', 'w_autoshotgun', 'w_shotgun', 'w_sniper'].map((i) => SHOP_BY_ID[i]).filter((i) => !this.owned.has(i.tool));
       if (guns.length) { const g = guns[Math.floor(Math.random() * guns.length)]; this.give(g); got.push(g.name); }
     } else if (r < 0.3) { V.armor = Math.min(100, V.armor + 40); got.push('armour +40'); }
-    else if (r < 0.45) { this.give(SHOP_BY_ID.g_grenade); got.push('2 grenades'); }
+    else if (r < 0.45) {
+      const k = Math.random(), it = k < 0.5 ? SHOP_BY_ID.g_grenade : k < 0.7 ? SHOP_BY_ID.g_molotov : k < 0.85 ? SHOP_BY_ID.g_flash : SHOP_BY_ID.g_sticky;
+      this.give(it); got.push(it.name.replace(' ×2', '').toLowerCase().replace(/^/, '2 '));
+    }
     else if (r < 0.55) { this.give({ ...SHOP_BY_ID.g_mine, ammo: ['mine', 1] }); got.push('a mine'); }
     else if (r < 0.7) { if (!V.dead) V.hp = Math.min(V.max, V.hp + 40); got.push('bandages +40'); if (this.revives.coop) { this.revives.kit.bandage++; this.revives.renderKit(); } }
     else if (r < 0.8 && this.revives.coop) { this.revives.kit.syringe++; this.revives.renderKit(); got.push('a revive syringe'); }

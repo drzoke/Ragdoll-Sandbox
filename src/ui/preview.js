@@ -5,6 +5,7 @@ import { buildGadget } from '../weapon/grab.js';
 import { buildRemington870 } from '../weapon/model870.js';
 import { buildSniper, buildMusket } from '../weapon/modelRifles.js';
 import { buildGrenade } from '../weapon/grenadeModel.js';
+import { buildMolotov, buildFlashbang, buildSticky } from '../weapon/throwables.js';
 import { buildMachete, buildMedkit, buildPaddle, buildAED } from '../weapon/modelsMedical.js';
 import { ARM_MATERIALS } from '../weapon/arms.js';
 import { trackMaterials } from '../materials.js';
@@ -69,6 +70,9 @@ export class ItemPreview {
     this.items['M24 Sniper'] = this.makeSniper();
     this.items['Flintlock Musket'] = this.makeMusket();
     this.items.Grenade = this.makeGrenade();
+    this.items.Molotov = this.makeSimple(buildMolotov().root, 0.75, 0.25);
+    this.items.Flashbang = this.makeSimple(buildFlashbang().root, 0.62, 0.3);
+    this.items['Sticky Bomb'] = this.makeSimple(buildSticky().root, 0.55, 0.6);
     this.items.Machete = this.makeMachete();
     this.items.Medkit = this.makeMedkit();
     this.items.Defibrillator = this.makeDefib();

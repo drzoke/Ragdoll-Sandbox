@@ -58,7 +58,7 @@ export class PlayerVitals {
   }
 
   causeText(kind) {
-    return kind === 'zombie' ? 'The zombies got you.' : kind === 'fall' ? 'You fell too far.' : kind === 'blast' ? 'You were too close to the blast.' : kind === 'acid' ? 'The acid ate through you.' : kind === 'bleed' ? 'You bled out.' : 'You were killed.';
+    return kind === 'zombie' ? 'The zombies got you.' : kind === 'fall' ? 'You fell too far.' : kind === 'blast' ? 'You were too close to the blast.' : kind === 'acid' ? 'The acid ate through you.' : kind === 'fire' ? 'You burned to death.' : kind === 'bleed' ? 'You bled out.' : 'You were killed.';
   }
 
   die(kind) {
