@@ -16,6 +16,7 @@
 // after friends come next.
 import { cleanOutfit } from '../ragdoll/outfits.js';
 import { makeAcid } from '../mode/acid.js';
+import { makeElite } from '../mode/elites.js';
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
 import { openRoom, joinRoom, cleanCode, errorText } from './transport.js';
@@ -368,8 +369,8 @@ export class Net {
       case 'throw': {
         const v = (x) => new THREE.Vector3(...x);
         if (g.canThrow && !g.canThrow(p)) break;
-        g.explosives.throwGrenade(v(r.p), v(r.v), v(r.s), p.id);
-        g.explosives.spawnSpoon(v(r.sp), v(r.sv));
+        g.explosives.throwGrenade(v(r.p), v(r.v), v(r.s), p.id, r.ty || 'frag');
+        if (r.sp) g.explosives.spawnSpoon(v(r.sp), v(r.sv));
         break;
       }
       case 'act': {
@@ -416,7 +417,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [] };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record() };
   }
 
   // ================================================================== joining
@@ -494,6 +495,7 @@ export class Net {
     if (g.build) g.build.noSave = true;      // a friend's copy: the host's layout, not yours
     if (m.map && m.map !== g.getMap().def?.id) g.loadMap(m.map);
     g.build?.setAll(m.build || []);
+    if (m.sky) g.sky?.apply(m.sky);
     g.vehicles.exit(true);
     g.ragdolls.clear(g.ragdolls.keep);
     g.cleanUp(true);
@@ -618,6 +620,7 @@ export class Net {
     const rec = { t: 'r+', id: r.netId, n: r.name, z: !!r.zombie, b: r.behavior === 'v2' ? 'v2' : 'classic', a: armor, pose, yaw: +(r.heading?.() || 0).toFixed(3) };
     if (r.outfit) rec.of = r.outfit;
     if (r.acid) rec.ac = 1;
+    if (r.elite) rec.el = r.elite;
     if (full) {
       rec.hs = healthSections(r.health);
       rec.hs.x = this.brainRecord(r);
@@ -636,7 +639,9 @@ export class Net {
 
   nadeRecord(n) {
     const b = n.body;
-    return { t: 'b+', id: n.netId, k: 'nade', p: [b.position.x, b.position.y, b.position.z], v: [b.velocity.x, b.velocity.y, b.velocity.z] };
+    const rec = { t: 'b+', id: n.netId, k: 'nade', p: [b.position.x, b.position.y, b.position.z], v: [b.velocity.x, b.velocity.y, b.velocity.z] };
+    if (n.type && n.type !== 'frag') rec.ty = n.type;
+    return rec;
   }
 
   /** Wrap the host's game so what friends need to see is sent. Inert unless hosting. */
@@ -715,9 +720,17 @@ export class Net {
     };
     const detonate = ex.detonate;
     ex.detonate = function (n) {
-      if (self.host && !n.dead && n.netId !== undefined) { const p = n.body.position; self.emit({ t: 'boom', id: n.netId, p: [p.x, p.y, p.z] }); }
+      if (self.host && !n.dead && n.netId !== undefined) {
+        const p = n.body.position;
+        n.seed = 1 + Math.floor(Math.random() * 100000);
+        const e = { t: 'boom', id: n.netId, p: [p.x, p.y, p.z] };
+        if (n.type && n.type !== 'frag') { e.ty = n.type; e.d = [n.dir.x, n.dir.z]; e.sd = n.seed; }
+        self.emit(e);
+      }
       return detonate.call(this, n);
     };
+    // bodies set alight (friends see the flames)
+    ex.onIgnite = (r, t) => { if (self.host && r.netId !== undefined) self.emit({ t: 'burn', id: r.netId, d: +t.toFixed(1) }); };
     const exClear = ex.clear;
     ex.clear = function () {
       if (self.host) for (const n of this.live) if (n.netId !== undefined) self.emit({ t: 'b-', id: n.netId });
@@ -822,9 +835,12 @@ export class Net {
   requestCleanUp() { this.reqOut.push({ t: 'cleanUp' }); }
   requestRemoveVehicles() { this.reqOut.push({ t: 'removeV' }); }
   toolAllowed() { return true; }
-  requestThrow(pos, vel, spin, spoonPos, spoonVel) {
+  requestThrow(pos, vel, spin, spoonPos, spoonVel, type = 'frag') {
     const a = (v) => [v.x, v.y, v.z];
-    this.reqOut.push({ t: 'throw', p: a(pos), v: a(vel), s: a(spin), sp: a(spoonPos), sv: a(spoonVel) });
+    const r = { t: 'throw', p: a(pos), v: a(vel), s: a(spin) };
+    if (spoonPos) { r.sp = a(spoonPos); r.sv = a(spoonVel); }
+    if (type !== 'frag') r.ty = type;
+    this.reqOut.push(r);
   }
 
   /** Friend: what an item did (a punch, a cut, a bandage, a grab...), for the host's game to do. */
@@ -1286,9 +1302,13 @@ export class Net {
       case 'b-': this.removeBody(e.id); break;
       case 'boom': {
         this.removeBody(e.id);
-        g.explosives.explodeVisual(new THREE.Vector3(...e.p), true);
+        const at = new THREE.Vector3(...e.p);
+        if (e.ty === 'molotov') g.explosives.molotov(at, 0, e.d ? new THREE.Vector3(e.d[0], 0, e.d[1]) : null, { ghost: true, seed: e.sd });
+        else if (e.ty === 'flash') g.explosives.flashbang(at, 0, { ghost: true });
+        else g.explosives.explodeVisual(at, true);
         break;
       }
+      case 'burn': { const r = this.ragById.get(e.id); if (r) g.explosives.setOnFire(r, e.d, true); break; }
       case 'spoon': g.explosives.spawnSpoon(new THREE.Vector3(...e.p), new THREE.Vector3(...e.v)); break;
       case 'shot': {
         if (e.p === this.me.id && !e.x?.snd) break;       // our own: already shown (a sentry gun's aren't)
@@ -1314,6 +1334,7 @@ export class Net {
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
       case 'build': g.build?.apply(e.op); break;
+      case 'sky': g.sky?.apply(e); break;
       case 'toast': g.hud.toast(e.s); g.onSystem?.(e.s); break;
       case 'world': this.rebuildWorld(e); break;
       case 'vs': g.onVs?.(e); break;
@@ -1359,11 +1380,12 @@ export class Net {
   buildRagdoll(rec, replica = false) {
     const g = this.g;
     const P = rec.pose;
-    const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest };
+    const armor = { helmet: !!rec.a?.helmet, vest: !!rec.a?.vest, shield: !!rec.a?.shield };
     const y = replica ? 0 : g.getMap().groundAt(P[0], P[2], P[1] + 0.3);
     const r = g.ragdolls.spawn([P[0], y, P[2]], rec.yaw || 0, { armor, behavior: rec.b, zombie: rec.z, name: rec.n, outfit: cleanOutfit(rec.of) });
     if (replica) { r.netId = rec.id; r._netBuf = []; r.replica = true; }
     if (rec.ac) makeAcid(r);
+    if (rec.el) makeElite(r, rec.el);
     for (let i = 0; i < NPARTS; i++) {
       const b = r.parts[PARTS[i].name].body, j = i * 7;
       b.position.set(P[j], P[j + 1], P[j + 2]);
@@ -1444,7 +1466,7 @@ export class Net {
         if (r?.armor?.helmet) r.armor.helmet.dropped = false;
         if (r) { const last = g.gore.gibs[g.gore.gibs.length - 1]; g.gore.dropHelmet(r, pos, vel); const n = g.gore.gibs[g.gore.gibs.length - 1]; if (n !== last) x = n; }
       } else if (e.k === 'nade') {
-        x = g.explosives.throwGrenade(pos, vel, new THREE.Vector3());
+        x = g.explosives.throwGrenade(pos, vel, new THREE.Vector3(), 0, e.ty || 'frag');
         if (x) x.remote = true;
       }
     } finally { this.allowBodies = false; }

@@ -34,6 +34,8 @@ const DEFAULTS = {
   spawnCustom: null,       // the custom outfit's colours and hat
   map: 'range',            // 'range' | 'tower'
   christmas: true,         // snow, Santa hats and a Christmas tree on every map
+  skyTime: 'day',          // 'dawn' | 'day' | 'dusk' | 'night' | 'cycle' (Maps menu)
+  skyWeather: 'clear',     // 'clear' | 'rain' | 'storm' | 'fog' | 'snow'
 };
 
 // Hues (multiplied by a brightness): particle = shader colour, pool/decal/meat = linear material colours.

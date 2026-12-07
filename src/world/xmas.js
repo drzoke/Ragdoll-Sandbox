@@ -432,7 +432,7 @@ export class Christmas {
       this.ray.set(cam, UP);
       this.indoors = this.ray.intersectObjects(this.map.solidMeshes, false).length > 0;
     }
-    this.snowAlpha += ((this.indoors ? 0 : 1) - this.snowAlpha) * Math.min(1, dt * 3);
+    this.snowAlpha += ((this.indoors || this.hold ? 0 : 1) - this.snowAlpha) * Math.min(1, dt * 3);
     this.snow.uniforms.uOpacity.value = 0.9 * this.snowAlpha;
     this.snow.points.visible = this.snowAlpha > 0.01;
     // the tree: twinkling lights and a turning star

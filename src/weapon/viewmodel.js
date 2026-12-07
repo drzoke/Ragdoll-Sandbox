@@ -10,10 +10,32 @@ export function viewmodelScene(environment) {
   scene.environment = environment;
   scene.environmentIntensity = 0.9;
   const camera = new THREE.PerspectiveCamera(W.weaponFov, 1, 0.01, 10);
-  scene.add(new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4));
+  const hemi = new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4); scene.add(hemi);
   const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(0.6, 1, 0.4); scene.add(key);
   const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(-1, 0.3, -0.6); scene.add(rim);
+  registerViewLights(scene, hemi, key, rim);
   return { scene, camera };
+}
+
+/** A viewmodel scene made by hand (the pistol, the grab tool): its lights follow the time of day too. */
+export function registerViewLights(scene, hemi, key, rim) {
+  VIEW_LIGHTS.push({ scene, hemi, key, rim });
+  if (VIEW_LIGHTS.level !== 1) setViewLight(VIEW_LIGHTS.level, VIEW_LIGHTS.tint);
+}
+
+/** Every viewmodel scene's lights, so the time of day can dim the item in your hands (see world/sky.js). */
+export const VIEW_LIGHTS = [];
+VIEW_LIGHTS.level = 1;
+VIEW_LIGHTS.tint = new THREE.Color(1, 1, 1);
+/** level: 1 = daylight .. lower in the dark; tint: the colour of the light around you. */
+export function setViewLight(level, tint) {
+  VIEW_LIGHTS.level = level;
+  if (tint !== VIEW_LIGHTS.tint) VIEW_LIGHTS.tint.copy(tint);
+  for (const v of VIEW_LIGHTS) {
+    v.hemi.intensity = 1.4 * level; v.key.intensity = 2.2 * level; v.rim.intensity = 0.9 * Math.max(level, 0.6);
+    v.hemi.color.setHex(0xe8eef5).multiply(VIEW_LIGHTS.tint); v.key.color.copy(VIEW_LIGHTS.tint);
+    v.scene.environmentIntensity = 0.9 * level;
+  }
 }
 
 /** Mouse-look sway (the item lags behind the view) + walk bob + idle breathing. */

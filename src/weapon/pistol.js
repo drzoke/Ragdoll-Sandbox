@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerViewLights } from './viewmodel.js';
 import { AMMO } from './ammo.js';
 import { CONFIG } from '../config.js';
 import { clamp, damp, Spring, lerp, viewmodelToWorld, drawOffset } from '../core/util.js';
@@ -25,9 +26,10 @@ export class Pistol {
     this.scene.environment = environment;
     this.scene.environmentIntensity = 0.9;
     this.camera = new THREE.PerspectiveCamera(W.weaponFov, 1, 0.01, 10);
-    this.scene.add(new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4));
+    const hemi = new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4); this.scene.add(hemi);
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(0.6, 1, 0.4); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(-1, 0.3, -0.6); this.scene.add(rim);
+    registerViewLights(this.scene, hemi, key, rim);
     this.flashLightVM = new THREE.PointLight(0xffb060, 0, 1.2, 2); this.scene.add(this.flashLightVM);
 
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);

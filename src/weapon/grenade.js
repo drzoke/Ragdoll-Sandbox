@@ -5,6 +5,7 @@ import { Clip, ClipPlayer } from './anim.js';
 import { BlockArms, sampleHand, anchorPos } from './arms.js';
 import { viewmodelScene, Sway } from './viewmodel.js';
 import { buildGrenade } from './grenadeModel.js';
+import { THROWABLES } from './throwables.js';
 
 const HOLD = [0.15, -0.14, -0.42];
 const Z3 = [0, 0, 0];
@@ -30,22 +31,34 @@ const HOLD_T = { throw: 0.3, lob: 0.3 };
 const RELEASE = { throw: new THREE.Vector3(0.16, -0.02, -0.5), lob: new THREE.Vector3(0.15, -0.15, -0.6) };
 export const GRENADE_DAMPING = 0.08;
 
+const TEXT = {
+  frag: { sub: '3 second fuse' },
+  molotov: { sub: 'breaks where it lands', pin: 'Light the rag and throw' },
+  flash: { sub: '1.5 second fuse · don\'t look' },
+  sticky: { sub: 'sticks · 3 second fuse' },
+};
+
 /**
- * Green ball grenade. Left click: pull the pin and throw overhand (far). Right click: underhand
- * lob (short, gentle). The grenade goes off 3 seconds after it leaves your hand.
+ * Green ball grenade (and the other throwables: type 'molotov', 'flash' or 'sticky', see
+ * throwables.js). Left click: pull the pin (or light the rag) and throw overhand (far). Right
+ * click: underhand lob (short, gentle). The grenade goes off 3 seconds after it leaves your hand.
  */
 export class GrenadeTool {
-  constructor({ mainCamera, player, audio, environment, onThrow, arc }) {
-    this.name = 'Grenade';
+  constructor({ mainCamera, player, audio, environment, onThrow, arc, type = 'frag' }) {
+    this.type = type;
+    this.spec = THROWABLES[type];
+    this.pool = this.spec.ammo;
+    this.name = this.spec.name;
     this.player = player; this.audio = audio; this.mainCamera = mainCamera; this.onThrow = onThrow;
     this.arc = arc;            // ThrowArc (world scene), shown while a throw is held
     this.holding = false;
     const vm = viewmodelScene(environment);
     this.scene = vm.scene; this.camera = vm.camera;
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);
-    this.model = buildGrenade();
-    this.model.root.scale.setScalar(1.1);
+    this.model = this.spec.build ? this.spec.build() : buildGrenade();
+    this.model.root.scale.setScalar(type === 'molotov' ? 0.95 : 1.1);
     this.model.root.rotation.set(0.15, -0.5, 0.12);
+    if (type === 'molotov') this.model.root.position.y = -0.05;
     this.pivot.add(this.model.root);
     this.arms = new BlockArms(this.scene, { handSize: 0.066 });
     const anchor = (x, y, z) => { const o = new THREE.Object3D(); o.position.set(x, y, z); this.model.root.add(o); return o; };
@@ -67,7 +80,7 @@ export class GrenadeTool {
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
   refill() {}
   get controls() { return [['Left click', 'Throw (hold to aim, let go to throw)'], ['Right click', 'Lob underhand (hold to aim)']]; }
-  status() { return { title: 'Grenade', sub: `${AMMO.label('grenade')} · 3 second fuse` }; }
+  status() { return { title: this.name, sub: `${AMMO.label(this.pool)} · ${TEXT[this.type].sub}` }; }
   crosshair() { return { gap: 6 }; }
 
   update(dt, input, active, worldDt) {
@@ -112,7 +125,7 @@ export class GrenadeTool {
   }
 
   start(kind) {
-    if (!AMMO.has('grenade')) { this.audio.play('deny'); return; }
+    if (!AMMO.has(this.pool)) { this.audio.play('deny'); return; }
     this.kind = kind;
     this.anim.play(CLIPS[kind], (e) => this.onEvent(e));
   }
@@ -120,6 +133,12 @@ export class GrenadeTool {
   onEvent(e) {
     switch (e) {
       case 'pin':
+        if (this.type === 'molotov') {
+          // light the rag
+          this.audio.play('flint'); this.audio.play('ignite', 0.5);
+          this.model.flame.visible = true;
+          break;
+        }
         this.audio.play('pin');
         this.pinOut = true;
         // the pin and ring come away in the left hand
@@ -137,7 +156,8 @@ export class GrenadeTool {
 
   reset() {
     this.inHand = true;
-    this.model.root.visible = AMMO.has('grenade');
+    this.model.root.visible = AMMO.has(this.pool);
+    if (this.model.flame) this.model.flame.visible = false;
     this.model.spoon.visible = true;
     if (this.pinOut) {
       this.model.root.add(this.model.pinGroup);
@@ -155,8 +175,8 @@ export class GrenadeTool {
     this.arc?.hide();
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion);
     const spin = right.clone().multiplyScalar((over ? -14 : 8) * (1 - down * 0.8)).add(new THREE.Vector3((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4));
-    AMMO.take('grenade', 1);
-    this.onThrow(pos, vel, spin, { right });
+    AMMO.take(this.pool, 1);
+    this.onThrow(pos, vel, spin, { right, type: this.type });
     this.model.root.visible = false;
     this.audio.play('throw');
   }
@@ -189,5 +209,7 @@ export class GrenadeTool {
       pg.visible = a.time < 0.62;
     }
     m.spoon.visible = this.inHand;
+    // the lit rag flickers
+    if (m.flame?.visible) { const f = 0.85 + Math.random() * 0.3; m.flame.scale.set(0.04 * f, 0.07 * (0.8 + Math.random() * 0.4), 1); }
   }
 }

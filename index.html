@@ -90,7 +90,7 @@
 <div id="drive" class="hidden"></div>
 <div id="drive-keys"><span><kbd>W</kbd><kbd>S</kbd> drive</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>Space</kbd> handbrake</span><span><kbd>C</kbd> camera</span><span><kbd>Click</kbd> horn</span><span><kbd>E</kbd> get out</span></div>
 <div id="chat" class="hidden quiet"><div id="chat-log"></div><form id="chat-form" autocomplete="off"><input id="chat-in" placeholder="Say something (Enter sends, Esc closes)" spellcheck="false" enterkeyhint="send"><button id="chat-send" type="submit">Send</button></form></div>
-<div id="version">Alpha 1.1<small>Patch 7</small></div>
+<div id="version">Alpha 1.1<small>Patch 8</small></div>
 
 <div id="toolbox" class="hidden">
   <div class="tb-card">
@@ -149,6 +149,11 @@
     <section class="tab hidden" id="tab-maps">
       <p class="note">Pick where to play. Loading a map clears the bodies and the blood.</p>
       <div id="map-list"></div>
+      <h3>Time of day</h3>
+      <div class="seg" data-setting="skyTime"><button data-v="dawn">Dawn</button><button data-v="day">Day</button><button data-v="dusk">Dusk</button><button data-v="night">Night</button><button data-v="cycle">Cycle</button></div>
+      <h3>Weather</h3>
+      <div class="seg" data-setting="skyWeather"><button data-v="clear">Clear</button><button data-v="rain">Rain</button><button data-v="storm">Storm</button><button data-v="fog">Fog</button><button data-v="snow">Snow</button></div>
+      <p class="note">Cycle runs a whole day and night every 16 minutes. When it gets dark a flashlight comes on by itself. In a room the host picks the time and weather for everyone. VS Undead has its own: the night goes on wave by wave and the weather changes.</p>
     </section>
     <section class="tab hidden" id="tab-saves">
       <p class="note">Saves are kept in this browser on this device. Loading one brings back the map, every ragdoll and zombie with their wounds and missing limbs, the vehicles and where you stood. "Last session" saves itself when you leave the page.</p>
@@ -284,6 +289,10 @@
           <li><span class="patch">Patch 6</span> <b>Down, but still fighting.</b> When you go down with friends you now drop flat and can crawl and keep shooting with your guns while you bleed out (the zombies leave you alone). A friend holds E on you with bandages to get you back up.</li>
           <li><span class="patch">Patch 6</span> <b>The revive syringe is for the dead.</b> If a friend bleeds out, hold E on them with the green revive syringe to bring them back. They come back down, so bandage them up after. Downed friends have a red tag, dead ones a grey tag with a green cross.</li>
           <li><span class="patch">Patch 7</span> <b>Down to your M1911.</b> When you go down you switch to the M1911 and can only shoot with it until you're back up; your other weapons come back when you get up.</li>
+          <li><span class="patch">Patch 8</span> <b>Weather and time of day</b> (menu, Maps). Pick dawn, day, dusk or night, or let the day go by on its own (a full day takes about 16 minutes), and clear skies, rain, a thunderstorm, fog or snow. The sky is new: a sun and moon that move across it, stars at night, drifting clouds and colours that change through the day. Rain and snow stop when you're under a roof, a storm brings lightning bolts that light everything up and thunder that rolls in after them, and when it gets dark your flashlight comes on by itself. With friends, everyone gets the host's sky.</li>
+          <li><span class="patch">Patch 8</span> <b>A night on the Dead Field.</b> VS Undead now starts at dusk and the night goes on wave by wave: it gets darker, the weather turns (rain, fog, storms on the boss waves), and if you last until wave 14 the sun comes up.</li>
+          <li><span class="patch">Patch 8</span> <b>Elite zombies.</b> Three new kinds of dead in VS Undead. <b>Crawlers</b> (from wave 4) have no use for their legs and come at you fast and low through the grass. <b>Screamers</b> (from wave 5), pale with an open jaw, stop and shriek, and every zombie around them gets red eyes and comes faster and hits more often for a while: kill them first. <b>Riot zombies</b> (from wave 7) carry a riot shield that stops bullets from the front until it shatters; rifles sometimes punch through, or go around it or blow it up.</li>
+          <li><span class="patch">Patch 8</span> <b>Molotovs, flashbangs and sticky bombs</b> (toolbox, and the merchant's Gear in VS Undead). The <b>Molotov</b> lights its rag before you throw it, breaks where it lands and leaves a patch of fire for about 10 seconds: zombies that walk through it catch fire and burn down, and pass it on to the ones crowding them. The <b>Flashbang</b> goes off with a blinding flash: zombies that see it stand there blinded, people drop, and if you're looking at it your screen goes white. The <b>Sticky Bomb</b> sticks to the first thing it hits, a zombie included, and goes off 3 seconds later with a blinking red light. Supply crates can hold them too.</li>
         </ul>
         <h3>Alpha 1.0</h3>
         <ul>

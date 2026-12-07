@@ -88,7 +88,10 @@ function toolButtons(tool) {
     case 'M1911':
     case 'Flintlock Musket':
     case 'Remington 870': return { fire: ['Fire', 'fire'], alt: ['Aim', 'aim', 'aim'], reload: ['Reload', 'reload'], inspect: ['Inspect', 'inspect'] };
-    case 'Grenade': return { fire: ['Throw', 'throw'], alt: ['Lob', 'lob'] };
+    case 'Grenade':
+    case 'Molotov':
+    case 'Flashbang':
+    case 'Sticky Bomb': return { fire: ['Throw', 'throw'], alt: ['Lob', 'lob'] };
     case 'Machete': return { fire: ['Slash', 'slash'], alt: ['Stab', 'stab'] };
     case 'Chainsaw': return { fire: ['Cut', 'slash'] };
     case 'Minigun': return { fire: ['Fire', 'fire'], alt: ['Spin', 'aim', 'aim'], reload: ['Reload', 'reload'] };

@@ -7,6 +7,7 @@ import { BossFight } from './boss.js';
 import { StalkerFight } from './stalker.js';
 import { AcidPools, makeAcid, ACID_POOL } from './acid.js';
 import { Revives } from './revive.js';
+import { makeElite, enrage, updateRage, SCREAM, ELITE_NAMES } from './elites.js';
 import { PERKS, PERK_BY_ID, POWER_COST, POWER_NAMES, POWER_DAMAGE, powerUp, powerDown, pulsePower, buildPowerMachine } from './upgrades.js';
 import { ClipPlayer } from '../weapon/anim.js';
 import { rand, clamp } from '../core/util.js';
@@ -51,6 +52,9 @@ export const SHOP = [
   { id: 'h_kit', cat: 'heal', name: 'First aid kit', desc: 'Back to full health.', cost: 300, heal: 100 },
   { id: 'h_armor', cat: 'heal', name: 'Body armour', desc: '50 armour (up to 100). It takes most of each hit until it is used up.', cost: 400, armor: 50 },
   { id: 'g_grenade', cat: 'gear', name: 'Grenades ×2', desc: 'Two frag grenades.', cost: 250, tool: 'Grenade', ammo: ['grenade', 2], stack: true },
+  { id: 'g_molotov', cat: 'gear', name: 'Molotovs ×2', desc: 'A patch of fire where it breaks. Zombies that walk through it burn down.', cost: 300, tool: 'Molotov', ammo: ['molotov', 2], stack: true },
+  { id: 'g_flash', cat: 'gear', name: 'Flashbangs ×2', desc: 'Blinds the zombies that see it for a few seconds. Look away.', cost: 200, tool: 'Flashbang', ammo: ['flash', 2], stack: true },
+  { id: 'g_sticky', cat: 'gear', name: 'Sticky bombs ×2', desc: 'Sticks to whatever it hits, a zombie included, and goes off 3 seconds later.', cost: 350, tool: 'Sticky Bomb', ammo: ['sticky', 2], stack: true },
   { id: 'g_mine', cat: 'gear', name: 'Proximity mines ×2', desc: 'Put one down; it goes off when a zombie steps near.', cost: 300, tool: 'Proximity Mine', ammo: ['mine', 2], stack: true },
   { id: 'g_snow', cat: 'gear', name: 'Snowballs ×10', desc: 'No damage, but a good one knocks a zombie over.', cost: 40, tool: 'Snowball', ammo: ['snow', 10], stack: true },
   { id: 'g_sentry', cat: 'gear', name: 'Sentry gun', desc: 'Set it up and it shoots every zombie it can see (180 rounds).', cost: 1200, tool: 'Sentry Gun', ammo: ['turret', 1], stack: true },
@@ -67,6 +71,10 @@ const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow
 const HIT_PTS = 5, HIT_PTS_MAX = 10, KILL_HEAD = 40, KILL_BODY = 20;
 const PREP = 12, BREAK = 45, CRATE_FALL = 3.2, CRATE_LIFE = 110;
 const POWER_SPOT = [-7.5, 0, 0.5], POWER_EVERY = 10;
+// the night goes on wave by wave: dusk at wave 1, midnight around wave 6, dawn at wave 14
+const NIGHT_START = 20.4, HOURS_PER_WAVE = 0.75;
+const ELITE_NOTE = { 4: 'Crawlers are coming: watch the grass', 5: 'Screamers rile up the others: shoot them first', 7: 'Riot shields stop bullets from the front: go around them or blow them up' };
+const WEATHER_NOTE = { rain: 'It\'s starting to rain', storm: 'A storm is rolling in', fog: 'The fog is closing in', snow: 'It\'s starting to snow' };
 const CAP = { minimum: 6, verylow: 7, low: 9, medium: 12, high: 16, ultra: 20 };
 const HEAD_CAUSES = ['Head off', 'Head destroyed', 'Brain destroyed'];
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -186,8 +194,27 @@ export class UndeadMode {
     this.crates = []; this.zs.clear(); this.nextCrate = 25; this.crateId = 1;
     this.clearBosses(); this.bossInfo = null; this.bossEndT = -1;
     this.acid?.clear();
+    this.sky?.set({ hour: NIGHT_START - 0.4, weather: 'clear', cycle: false }, 0);
+    this.shareSky?.(0);
     this.setPhase('prep');
     this.dirty = true;
+  }
+
+  /** Host: the sky for a wave. The clock moves on, the weather may change (boss waves bring storms). */
+  skyForWave(w) {
+    if (!this.sky) return;
+    const hour = NIGHT_START + (w - 1) * HOURS_PER_WAVE;
+    let weather = this.sky.weather;
+    if (w === 1) weather = 'clear';
+    else if (w % 3 === 0) weather = Math.random() < 0.7 ? 'storm' : 'fog';
+    else if (Math.random() < 0.6) {
+      const snow = this.G.settings.get('christmas') !== false ? 14 : 5;
+      const pool = [['clear', 40], ['fog', 20], ['rain', 24], ['storm', 8], ['snow', snow]];
+      let r = Math.random() * pool.reduce((a, [, n]) => a + n, 0);
+      weather = pool.find(([, n]) => (r -= n) < 0)?.[0] || 'clear';
+    }
+    this.sky.set({ hour, weather, cycle: false }, 25);
+    this.shareSky?.(25);
   }
 
   /** Into the mode (host and friends): the HUD, finite ammo, your loadout. */
@@ -259,6 +286,13 @@ export class UndeadMode {
     this.removeMerchantInteract();
     this.clearBosses();
     this.zs.clear(); this.crates = [];
+    this.applySky?.(3);
+  }
+
+  /** The wave the sun comes up. */
+  dawnNote() {
+    const h = (NIGHT_START + (this.wave - 1) * HOURS_PER_WAVE) % 24, prev = (h + 24 - HOURS_PER_WAVE) % 24;
+    return h >= 5.9 && prev < 5.9 ? 'The sun is coming up: you made it through the night' : '';
   }
 
   resetLoadout() {
@@ -301,7 +335,7 @@ export class UndeadMode {
       G.audio.play('snarl', 0.5);
     } else if (p === 'wave') {
       this.revive(prev === 'over');
-      this.banner(`Wave ${this.wave}`, this.wave === 1 ? 'They\'re coming out of the fog' : this.wave % POWER_EVERY === 0 ? 'The Power Machine is here: power up the gun in your hands' : this.wave === 2 ? 'Watch the glowing ones: they burst into acid' : '', 3.4);
+      this.banner(`Wave ${this.wave}`, this.wave === 1 ? 'They\'re coming out of the fog' : this.wave % POWER_EVERY === 0 ? 'The Power Machine is here: power up the gun in your hands' : this.wave === 2 ? 'Watch the glowing ones: they burst into acid' : ELITE_NOTE[this.wave] || this.dawnNote() || WEATHER_NOTE[this.sky?.weather] || '', 3.4);
       G.audio.play('bell');
       this.closeShop();
     } else if (p === 'boss') {
@@ -363,6 +397,7 @@ export class UndeadMode {
     this.spawnT = 1.5;
     this.ready.clear();
     this.nextCrate = w === 1 ? 30 : rand(35, 60);
+    this.skyForWave(w);
     this.setPhase('wave');
     this.dirty = true;
   }
@@ -414,6 +449,7 @@ export class UndeadMode {
       if (this.blocked(spot.x, spot.z, 0.8)) spot = { x: t.x + ((c.x - t.x) / d) * (R + 1.5), z: t.z + ((c.z - t.z) / d) * (R + 1.5) };
     }
     const max = Math.round((kind === 'stalker' ? 1150 : 1600) * (1 + 0.6 * (n - 1)) * (1 + 0.5 * (k - 1)));
+    this.skyForWave(w);
     this.bossInfo = { kind, t: tree, x: +spot.x.toFixed(2), z: +spot.z.toFixed(2), yaw: +Math.atan2(-(c.x - spot.x), -(c.z - spot.z)).toFixed(3), hp: max, max, wave: w };
     this.setPhase('boss');
     this.dirty = true;
@@ -477,7 +513,7 @@ export class UndeadMode {
     return base + this.capAdj;
   }
 
-  spawnZombie({ at = null, minion = false } = {}) {
+  spawnZombie({ at = null, minion = false, kind = null } = {}) {
     const G = this.G, b = G.map.bounds, w = this.wave;
     const people = this.peoplePos();
     let pos = at;
@@ -491,12 +527,22 @@ export class UndeadMode {
     if (!pos) return false;
     // they get worse every wave: more runners, more helmets and vests, faster, harder hitting, tougher
     // acid zombies (from wave 2): slow and bloated, and they burst into acid when they die
-    const acid = w >= 2 && Math.random() < Math.min(0.2, 0.07 + 0.015 * w);
-    const runner = !acid && w >= 2 && Math.random() < Math.min(0.55, 0.1 * (w - 1)) * (minion ? 0.6 : 1);
-    const helmet = w >= 3 && Math.random() < Math.min(0.55, 0.09 * (w - 2));
-    const vest = w >= 3 && Math.random() < Math.min(0.65, 0.11 * (w - 2));
+    const acid = !kind && w >= 2 && Math.random() < Math.min(0.2, 0.07 + 0.015 * w);
+    const runner = !kind && !acid && w >= 2 && Math.random() < Math.min(0.55, 0.1 * (w - 1)) * (minion ? 0.6 : 1);
+    // elites: crawlers from wave 4, screamers from wave 5 (two at most at a time), riot shields from wave 7
+    let elite = kind;
+    if (!elite && !acid && !runner && !minion) {
+      const screamers = [...this.zs].filter((z) => z.elite === 'scream' && z.health.alive).length;
+      if (w >= 4 && Math.random() < Math.min(0.16, 0.05 + 0.01 * w)) elite = 'crawl';
+      else if (w >= 5 && screamers < 2 && Math.random() < Math.min(0.11, 0.03 + 0.007 * w)) elite = 'scream';
+      else if (w >= 7 && Math.random() < Math.min(0.16, 0.04 + 0.009 * w)) elite = 'riot';
+    }
+    // (screamers and crawlers go bare: you can see what they are)
+    const plain = elite === 'scream' || elite === 'crawl';
+    const helmet = elite === 'riot' || (w >= 3 && !plain && Math.random() < Math.min(0.55, 0.09 * (w - 2)));
+    const vest = w >= 3 && !plain && Math.random() < Math.min(0.65, 0.11 * (w - 2));
     const yaw = Math.atan2(-pos.x, -pos.z);
-    const r = G.ragdolls.spawn([pos.x, 0, pos.z], yaw, { zombie: true, armor: { helmet, vest } });
+    const r = G.ragdolls.spawn([pos.x, 0, pos.z], yaw, { zombie: true, armor: { helmet, vest, shield: elite === 'riot' } });
     const br = r.brain;
     br.sight = 400;
     br.chaseMul = runner ? rand(2.6, 3.0) + Math.min(0.4, 0.04 * w) : rand(1.5, 1.8) + Math.min(0.7, 0.06 * w);
@@ -512,6 +558,20 @@ export class UndeadMode {
       r.name = r.name.replace('Zombie', 'Acid Zombie');
       br.chaseMul *= 0.85;
       r.health.bodyDeath *= 0.6;
+    }
+    if (elite) {
+      makeElite(r, elite);
+      r.name = r.name.replace('Zombie', ELITE_NAMES[elite]);
+      if (elite === 'crawl') {
+        // down in the grass from the start, and quick on its arms
+        br.crawler = true; br.crawlMul = rand(2.1, 2.5) + Math.min(0.4, 0.03 * w);
+        r.health.bodyDeath *= 0.75;
+        br.fall();
+      } else if (elite === 'scream') {
+        br.screamer = true; br.chaseMul = rand(1.15, 1.35);
+        r.health.bodyDeath *= 0.7;
+        r.vs.screamCd = rand(3, 6);
+      } else if (elite === 'riot') br.chaseMul *= 0.8;
     }
     this.wrapHealth(r);
     this.zs.add(r);
@@ -608,9 +668,42 @@ export class UndeadMode {
     if (this.dirty || this.sendT <= 0) { this.broadcast(); this.dirty = false; this.sendT = 1; }
   }
 
+  /** Host: screamers that can see someone stop and shriek, and the zombies around them go wild. */
+  updateScreamers(dt) {
+    for (const r of this.zs) {
+      const br = r.brain;
+      if (!br?.screamer || !r.health.alive || r.removed) continue;
+      r.vs.screamCd -= dt;
+      if (r.vs.screamCd > 0 || br.state !== 'stand' || !br.prey || br.screamT > 0) continue;
+      const p = r.parts.chest.body.position;
+      if (Math.hypot(br.preyPos.x - p.x, br.preyPos.z - p.z) > SCREAM.range) continue;
+      r.vs.screamCd = rand(...SCREAM.every);
+      br.screamT = SCREAM.time;
+      const at = [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
+      this.screamFx(at, r);
+      if (this.G.net.host) this.G.net.emit({ t: 'vs', fx: 'scream', p: at });
+    }
+  }
+
+  /** Every game: the shriek, and red eyes on the zombies it reached (the host also makes them faster). */
+  screamFx(p, from = null) {
+    const G = this.G;
+    const d = Math.hypot(G.player.pos.x - p[0], G.player.pos.z - p[2]);
+    G.audio.play('scream', clamp(1.3 - d / 30, 0.25, 1));
+    if (d < SCREAM.radius + 4 && !this.screamTold) { this.screamTold = true; this.pop('A screamer is riling them up: kill it first', 'big'); }
+    for (const z of G.ragdolls.list) {
+      if (!z.zombie || z === from || z.removed || !z.health.alive) continue;
+      const q = z.parts.chest.body.position;
+      if (Math.hypot(q.x - p[0], q.z - p[2]) > SCREAM.radius) continue;
+      enrage(z);
+      if (this.host && z.brain) z.brain.rage = SCREAM.rage;
+    }
+  }
+
   /** Kills (and who gets them), and clearing away the bodies so the field stays fast. */
-  checkZombies() {
+  checkZombies(dt = 0) {
     const G = this.G, me = this.me();
+    if (dt) this.updateScreamers(dt);
     const cam = G.camera;
     _pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     _f.setFromProjectionMatrix(_pm);
@@ -631,9 +724,9 @@ export class UndeadMode {
         if (!z.vs.noPts) {
           const by = z.lastBy || me;
           const head = HEAD_CAUSES.includes(z.health.deathCause);
-          const n = head ? KILL_HEAD : KILL_BODY;
+          const n = (head ? KILL_HEAD : KILL_BODY) + (z.elite ? 30 : 0);
           this.kills[by] = (this.kills[by] || 0) + 1;
-          this.addPts(by, n, head ? `Headshot +${n}` : `Kill +${n}`);
+          this.addPts(by, n, z.elite ? `${ELITE_NAMES[z.elite]} +${n}` : head ? `Headshot +${n}` : `Kill +${n}`);
         }
         if (!z.vs.minion) this.left = Math.max(0, this.left - 1);
         this.dirty = true;
@@ -738,6 +831,7 @@ export class UndeadMode {
     else if (e.fx === 'slam' && this.active) this.brute?.slamFx(new THREE.Vector3(e.p[0], 0, e.p[1]));
     else if (e.fx === 'land' && this.active) this.stalker?.landFx(new THREE.Vector3(e.p[0], e.p[1], e.p[2]));
     else if (e.fx === 'acid' && this.active) this.acid?.burst(e.p[0], e.p[1]);
+    else if (e.fx === 'scream' && this.active) this.screamFx(e.p);
     else if (e.fx === 'power' && this.active) this.powerFx(e.id);
   }
 
@@ -825,7 +919,10 @@ export class UndeadMode {
       const guns = ['w_smg', 'w_rifle', 'w_autoshotgun', 'w_shotgun', 'w_sniper'].map((i) => SHOP_BY_ID[i]).filter((i) => !this.owned.has(i.tool));
       if (guns.length) { const g = guns[Math.floor(Math.random() * guns.length)]; this.give(g); got.push(g.name); }
     } else if (r < 0.3) { V.armor = Math.min(100, V.armor + 40); got.push('armour +40'); }
-    else if (r < 0.45) { this.give(SHOP_BY_ID.g_grenade); got.push('2 grenades'); }
+    else if (r < 0.45) {
+      const k = Math.random(), it = k < 0.5 ? SHOP_BY_ID.g_grenade : k < 0.7 ? SHOP_BY_ID.g_molotov : k < 0.85 ? SHOP_BY_ID.g_flash : SHOP_BY_ID.g_sticky;
+      this.give(it); got.push(it.name.replace(' ×2', '').toLowerCase().replace(/^/, '2 '));
+    }
     else if (r < 0.55) { this.give({ ...SHOP_BY_ID.g_mine, ammo: ['mine', 1] }); got.push('a mine'); }
     else if (r < 0.7) { if (!V.dead) V.hp = Math.min(V.max, V.hp + 40); got.push('bandages +40'); if (this.revives.coop) { this.revives.kit.bandage++; this.revives.renderKit(); } }
     else if (r < 0.8 && this.revives.coop) { this.revives.kit.syringe++; this.revives.renderKit(); got.push('a revive syringe'); }
@@ -896,6 +993,7 @@ export class UndeadMode {
     this.stalker?.update(dt);
     this.acid.update(dt);
     this.revives.update(dt);
+    for (const r of G.ragdolls.list) if (r.raging) updateRage(r, dt);
     // back up (or out): your fists and blades come back to the bar
     if (this.wasDowned && !G.vitals.downed && this.barSaved) {
       G.toolbox.bar = this.barSaved; this.barSaved = null;
@@ -909,7 +1007,7 @@ export class UndeadMode {
     this.smoke.update(dt);
     // your flashlight (it's dark out here)
     const cam = G.camera;
-    this.flash.intensity = (G.vitals.dead && !G.vitals.downed) || G.titleMode() ? 0 : 38;
+    this.flash.intensity = (G.vitals.dead && !G.vitals.downed) || G.titleMode() ? 0 : 38 * (this.sky ? clamp((this.sky.darkness - 0.15) / 0.5, 0, 1) : 1);
     this.flash.position.copy(cam.position).add(_v.set(0.15, -0.12, 0).applyQuaternion(cam.quaternion));
     this.flashTarget.position.copy(cam.position).add(_v.set(0, 0, -10).applyQuaternion(cam.quaternion));
     if (this.shopOpen && (this.shopT = (this.shopT || 0) + dt) > 0.5) { this.shopT = 0; this.renderShop(); }

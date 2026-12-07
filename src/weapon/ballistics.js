@@ -5,6 +5,7 @@ import { settings } from '../settings.js';
 import { clamp } from '../core/util.js';
 import { buildArrow, snowballGeometry, SNOW_MAT } from './modelsNew.js';
 import { batch } from '../ragdoll/batcher.js';
+import { ARMOR_NAMES } from '../ragdoll/ragdoll.js';
 
 const W = CONFIG.weapon;
 const _dir = new THREE.Vector3();
@@ -274,15 +275,27 @@ export class Ballistics {
       b.slowed = true;
       b.energy *= b.pellet ? clamp(1.15 - b.traveled / this.pelletRange, 0.3, 1.15) * this.pelletMul : clamp(1.1 - b.traveled / 22, 0.35, 1.1);
     }
-    const helmet = ud.armor === 'helmet';
+    const helmet = ud.armor === 'helmet', shield = ud.armor === 'shield';
+    const name = ARMOR_NAMES[ud.armor] || 'Vest';
     const wear = (b.pellet ? 6 : b.fragment ? 7 : 26) * b.energy * (helmet ? 1.25 : 1);
     const n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : dir.clone().negate();
     // a helmet can still be punched through by a full-power round now and then (angle, weak spot)
     // rifle rounds (sniper, musket ball) usually go straight through
     const full = !b.pellet && !b.fragment;
-    const pierce = a.broken || (full && b.energy > 1.7 && Math.random() < (helmet ? 0.75 : 0.9)) || (helmet && full && b.energy > 0.8 && Math.random() < 0.12);
+    // a riot shield is thick polycarbonate: only a rifle round gets through now and then
+    const pierce = shield ? full && b.energy > 1.7 && Math.random() < 0.35
+      : a.broken || (full && b.energy > 1.7 && Math.random() < (helmet ? 0.75 : 0.9)) || (helmet && full && b.energy > 0.8 && Math.random() < 0.12);
     a.hp = Math.max(0, a.hp - wear);
-    if (a.hp <= 0 && !a.broken) { a.broken = true; r.health.log(`${helmet ? 'Helmet' : 'Vest'} broken: rounds go through now`, 'warn'); }
+    if (shield && a.hp <= 0) {
+      // it shatters and falls apart: the body behind is open now
+      r.health.log('Shield shattered', 'warn');
+      this.gore.sparks?.(hit.point, n, 26);
+      this.sound('crash');
+      r.removeArmor('shield');
+      b.skip.add(hit.object);
+      return hit.point.clone().addScaledVector(dir, 0.002);
+    }
+    if (a.hp <= 0 && !a.broken) { a.broken = true; r.health.log(`${name} broken: rounds go through now`, 'warn'); }
     if (!b.owner) this.lastTarget = r;
     if (pierce) {
       b.energy *= 0.7;
@@ -292,14 +305,14 @@ export class Ballistics {
       return hit.point.clone().addScaledVector(dir, 0.002);
     }
     // stopped: the impact still knocks the part and bruises what is under it
-    const k = clamp(b.energy * (b.pellet ? 0.22 : b.fragment ? 0.2 : 0.75), 0, 1);
+    const k = clamp(b.energy * (b.pellet ? 0.22 : b.fragment ? 0.2 : 0.75), 0, 1) * (shield ? 0.12 : 1);
     r.health.blunt(ud.part, k, { helmet });
     r.lastBy = b.owner || 0;
-    if (!b.pellet && !b.fragment) r.health.log(`${helmet ? 'Helmet' : 'Vest'} stopped a round`, 'info');
+    if (!b.pellet && !b.fragment) r.health.log(`${name} stopped a round`, 'info');
     r.hitImpulse(ud.part, hit.point, dir, b.impulse * b.energy * 0.85);
     this.gore.armorHit(r, ud.part, hit.point, n, b.pellet || b.fragment ? 0.018 : 0.03);
     if (k > 0.3) this.gore.addBruise(r, ud.part, hit.point, k * 0.6);
-    this.sound(helmet ? 'clink' : 'thud');
+    this.sound(helmet || shield ? 'clink' : 'thud');
     if (b.size >= 0.9 || b.pellet) this.marker(b, false);
     if (b.pellet && b.shot) {
       const n2 = (b.shot.hits.get(r) || 0) + 1;

@@ -6,6 +6,7 @@ const SIGHT = 30;          // how far a zombie notices prey (m)
 const FLOOR = 2.4;         // prey must be on the same floor (height difference, m)
 const REACH = 0.95;        // attack range, pelvis to prey (m)
 const BITE_PARTS = ['upperArmL', 'upperArmR', 'lowerArmL', 'lowerArmR', 'chest', 'chest', 'head', 'abdomen'];
+const SCREAM_T = 1.8;     // how long a screamer's shriek lasts (s)
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3();
 
@@ -29,6 +30,13 @@ export class ZombieBrain extends Brain {
     this.chaseMul = rand(1.0, 1.3);
     this.turnRate = 1.9;
     this.lurch = rand(0, 10);
+    // VS Undead's elites (see mode/elites.js)
+    this.rage = 0;                 // > 0: riled up by a screamer (faster, attacks more often)
+    this.crawler = false;          // stays down and pulls itself along with its arms
+    this.crawlMul = 1;
+    this.screamer = false;
+    this.screamT = 0;              // > 0: standing still, shrieking
+    this.stun = 0;                 // > 0: blinded by a flashbang (stands there pawing at its face)
   }
 
   hear(pos, radius, amount) {
@@ -93,7 +101,10 @@ export class ZombieBrain extends Brain {
       if (this.seekT <= 0) { this.seekT = rand(0.35, 0.6); const p = this.findPrey(); if (p !== this.prey) { if (p && !this.prey) this.growl(true); this.prey = p; } }
       if (!this.updatePreyPos()) this.prey = null;
       if (this.noise) { this.noise.t -= dt; if (this.noise.t <= 0) this.noise = null; }
-      this.attackCd -= dt;
+      this.attackCd -= dt * (this.rage > 0 ? 1.6 : 1);
+      if (this.rage > 0) this.rage -= dt;
+      if (this.screamT > 0) this.screamT -= dt;
+      if (this.stun > 0) this.stun -= dt;
       this.groanT -= dt;
       if (this.groanT <= 0) { this.groanT = this.prey ? rand(2.5, 5) : rand(5, 11); this.growl(false); }
     }
@@ -132,11 +143,14 @@ export class ZombieBrain extends Brain {
       this.target = this.goal; this.idleTimer = 0.5;
       if (Math.hypot(this.goal.x - pp.x, this.goal.z - pp.z) < 1) this.noise = null;
     } else if (this.target === this.goal) this.target = null;
-    this.speedMul = chasing ? this.chaseMul : this.noise ? 0.9 : 0.6;
+    this.speedMul = chasing ? this.chaseMul * (this.rage > 0 ? 1.45 : 1) : this.noise ? 0.9 : 0.6;
+    const screaming = this.screamT > 0, stunned = this.stun > 0;
+    if (stunned) { this.screamT = 0; this.speedMul = 0.25; this.goal.set(pp.x + Math.sin(this.time * 0.7 + this.seed) * 0.6, 0, pp.z + Math.cos(this.time * 0.9) * 0.6); this.target = this.goal; this.attackT = -1; }
+    else if (screaming) { this.speedMul = 0.01; this.goal.copy(pp); this.target = this.goal; }
     super.updateStand(dt, pose, args);
 
     // the attack: lunge, claw / bite at the moment of contact
-    if (this.attackT < 0 && chasing && dist < REACH && this.attackCd <= 0) {
+    if (this.attackT < 0 && chasing && !screaming && !stunned && dist < REACH && this.attackCd <= 0) {
       const want = Math.atan2(this.preyPos.x - pp.x, this.preyPos.z - pp.z);
       if (Math.abs(wrapAngle(want - this.yaw)) < 0.9) { this.attackT = 0; this.bitDone = false; }
     }
@@ -146,7 +160,7 @@ export class ZombieBrain extends Brain {
       const t = this.attackT;
       lunge = t < 0.3 ? t / 0.3 : Math.max(0, 1 - (t - 0.3) / 0.35);
       if (!this.bitDone && t >= 0.3) { this.bitDone = true; this.strike(); }
-      if (t > 0.65) { this.attackT = -1; this.attackCd = rand(1.0, 1.5) * (this.cdMul || 1); }
+      if (t > 0.65) { this.attackT = -1; this.attackCd = rand(1.0, 1.5) * (this.cdMul || 1) * (this.rage > 0 ? 0.65 : 1); }
       if (this.prey) {   // face the prey while lunging
         const want = Math.atan2(this.preyPos.x - pp.x, this.preyPos.z - pp.z);
         this.yaw += clamp(wrapAngle(want - this.yaw), -3 * dt, 3 * dt);
@@ -167,9 +181,28 @@ export class ZombieBrain extends Brain {
     pose.headYaw = 0.25 * noise1(t * 0.5, this.seed + 3);
     pose.headRoll = 0.3 * Math.sin(t * 0.9 + this.lurch) + 0.15;
     pose.pelvisRoll = (pose.pelvisRoll || 0) + 0.05 * Math.sin(this.phase) * w;
+    if (this.r.armor?.shield) {
+      // the riot shield held up in front with both hands (a shove with it when it attacks)
+      for (const s of ['L', 'R']) { pose[`shoulder${s}`] = [0.95 + lunge * 0.3, 0.12]; pose[`elbow${s}`] = 1.45 - lunge * 0.4; }
+      pose.spine = 0.1 + lunge * 0.15;
+    }
+    if (screaming) {
+      // arms thrown wide, head back, chest out
+      const k = Math.min(1, (SCREAM_T - this.screamT) * 5) * Math.min(1, this.screamT * 4);
+      for (const s of ['L', 'R']) { pose[`shoulder${s}`] = [0.5 + 0.8 * (1 - k), 1.1 * k]; pose[`elbow${s}`] = 0.35; }
+      pose.spine = -0.22 * k; pose.chest = -0.2 * k; pose.neck = -0.75 * k + 0.2 * (1 - k);
+      pose.headRoll = 0.08 * Math.sin(t * 40) * k;
+    }
+    if (stunned) {
+      // blinded: hands up over the eyes, staggering about
+      for (const s of ['L', 'R']) { pose[`shoulder${s}`] = [1.55, (s === 'L' ? -1 : 1) * 0.35]; pose[`elbow${s}`] = 2.1 + 0.15 * Math.sin(t * 6 + (s === 'L' ? 0 : 2)); }
+      pose.spine = 0.3; pose.neck = 0.35 + 0.15 * Math.sin(t * 3); pose.headRoll = 0.25 * Math.sin(t * 2.3);
+    }
     S.upperArmL = Math.max(S.upperArmL, 0.75 * this.h.armCap('L'));
     S.upperArmR = Math.max(S.upperArmR, 0.75 * this.h.armCap('R'));
-    if (this.attackT >= 0) this.activity = 'Attacking';
+    if (stunned) this.activity = 'Blinded';
+    else if (screaming) this.activity = 'Screaming';
+    else if (this.attackT >= 0) this.activity = 'Attacking';
     else this.activity = chasing ? (this.prey.isPlayer && !this.prey.name ? 'Chasing you' : `Chasing ${this.prey.name}`) : this.noise ? 'Heading for a noise' : 'Shambling';
   }
 
@@ -177,7 +210,7 @@ export class ZombieBrain extends Brain {
   strike() {
     const env = this.env, r = this.r;
     if (!this.prey || !this.updatePreyPos()) return;
-    const pp = r.bodyPos('pelvis', new THREE.Vector3());
+    const pp = r.bodyPos(this.state === 'crawl' ? 'chest' : 'pelvis', new THREE.Vector3());
     const dist = Math.hypot(this.preyPos.x - pp.x, this.preyPos.z - pp.z);
     if (dist > REACH + 0.25) { env?.gore?.audio?.play('whoosh', 0.6); return; }
     if (this.prey.isPlayer) {
@@ -223,6 +256,12 @@ export class ZombieBrain extends Brain {
   // ------------------------------------------------------------------ on the ground
   decideOnGround({ capL, capR, armL, armR, support }) {
     const h = this.h;
+    if (this.crawler && h.alive) {
+      // a crawler never gets up: it keeps pulling itself along while it has an arm
+      if (Math.max(armL, armR) > 0.15) { this.setState('crawl'); this.crawlYaw = this.r.heading(); this.nextDecision = rand(4, 6); }
+      else { this.setState('squirm'); this.nextDecision = rand(2, 4); }
+      return;
+    }
     const canStand = support > 0.5 && h.consciousness > 55 && !h.paralyzed;
     if (canStand) { this.startGetup(); return; }
     if (Math.max(armL, armR) > 0.25) { this.setState('crawl'); this.crawlYaw = this.r.heading(); this.nextDecision = rand(3, 5); return; }
@@ -235,9 +274,10 @@ export class ZombieBrain extends Brain {
       const cp = this.r.bodyPos('chest', _v2);
       this.lastHitDir.set(this.preyPos.x - cp.x, 0, this.preyPos.z - cp.z).normalize();
       const d = Math.hypot(this.preyPos.x - cp.x, this.preyPos.z - cp.z);
-      if (d < 0.9 && this.attackCd <= 0) { this.attackCd = rand(1, 1.6); this.strike(); }
+      if (d < (this.crawler ? 1.05 : 0.9) && this.attackCd <= 0) { this.attackCd = rand(1, 1.6) * (this.crawler ? 0.8 : 1); this.strike(); }
     } else if (this.noise) this.lastHitDir.set(this.noise.pos.x - this.r.bodyPos('chest', _v2).x, 0, this.noise.pos.z - _v2.z).normalize();
-    super.updateCrawl(dt, pose, args);
+    // a crawler drags its legs behind it (they never push)
+    super.updateCrawl(dt, pose, this.crawler ? { ...args, capL: 0, capR: 0 } : args);
     this.activity = this.prey ? 'Crawling after ' + (this.prey.isPlayer && !this.prey.name ? 'you' : this.prey.name) : 'Crawling';
   }
 }
