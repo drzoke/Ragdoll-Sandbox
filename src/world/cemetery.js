@@ -63,17 +63,6 @@ function mistTexture() {
   });
 }
 
-function moonTexture() {
-  return canvasTexture(256, 256, (g, w, h) => {
-    const gr = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2);
-    gr.addColorStop(0, 'rgba(235,240,255,1)'); gr.addColorStop(0.16, 'rgba(220,228,245,1)'); gr.addColorStop(0.2, 'rgba(150,170,210,0.35)');
-    gr.addColorStop(0.5, 'rgba(90,110,150,0.08)'); gr.addColorStop(1, 'rgba(60,80,120,0)');
-    g.fillStyle = gr; g.fillRect(0, 0, w, h);
-    g.fillStyle = 'rgba(160,170,190,0.35)';
-    for (const [x, y, rr] of [[118, 120, 9], [138, 136, 6], [126, 142, 4], [140, 116, 5]]) { g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill(); }
-  });
-}
-
 /** A bare tree: a leaning trunk that forks into crooked branches (one merged mesh). */
 function treeGeometry(h, rad, out = null) {
   const items = [];
@@ -105,6 +94,8 @@ export const CEMETERY = {
   hidden: true,                 // VS Undead only: not in the Maps list
   sky: FOG,
   fog: [6, 50],
+  fogDay: [9, 70],               // thinner (but still there) when it isn't night
+  timeCore: 'night',             // this look is for the middle of the night (see sky.js)
   far: 160,
   bounds: HALF,
   wallHeight: 20,
@@ -241,12 +232,6 @@ export const CEMETERY = {
       add(m); mists.push(m); map.decor.push(m);
     }
 
-    // the moon, low over the trees
-    const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: moonTexture(), fog: false, depthWrite: false, transparent: true }));
-    moon.scale.setScalar(42);
-    moon.renderOrder = -1;
-    add(moon);
-
     let t = 0;
     map.updaters.push((dt, focus) => {
       t += dt;
@@ -256,7 +241,6 @@ export const CEMETERY = {
         if (m.position.x > HALF + 8) m.position.x = -HALF - 8; else if (m.position.x < -HALF - 8) m.position.x = HALF + 8;
         if (m.position.z > HALF + 8) m.position.z = -HALF - 8; else if (m.position.z < -HALF - 8) m.position.z = HALF + 8;
       }
-      if (focus) moon.position.set(focus.x - 70, 46, focus.z - 60);
     });
   },
 };

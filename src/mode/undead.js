@@ -67,6 +67,9 @@ const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow
 const HIT_PTS = 5, HIT_PTS_MAX = 10, KILL_HEAD = 40, KILL_BODY = 20;
 const PREP = 12, BREAK = 45, CRATE_FALL = 3.2, CRATE_LIFE = 110;
 const POWER_SPOT = [-7.5, 0, 0.5], POWER_EVERY = 10;
+// the night goes on wave by wave: dusk at wave 1, midnight around wave 6, dawn at wave 14
+const NIGHT_START = 20.4, HOURS_PER_WAVE = 0.75;
+const WEATHER_NOTE = { rain: 'It\'s starting to rain', storm: 'A storm is rolling in', fog: 'The fog is closing in', snow: 'It\'s starting to snow' };
 const CAP = { minimum: 6, verylow: 7, low: 9, medium: 12, high: 16, ultra: 20 };
 const HEAD_CAUSES = ['Head off', 'Head destroyed', 'Brain destroyed'];
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -186,8 +189,27 @@ export class UndeadMode {
     this.crates = []; this.zs.clear(); this.nextCrate = 25; this.crateId = 1;
     this.clearBosses(); this.bossInfo = null; this.bossEndT = -1;
     this.acid?.clear();
+    this.sky?.set({ hour: NIGHT_START - 0.4, weather: 'clear', cycle: false }, 0);
+    this.shareSky?.(0);
     this.setPhase('prep');
     this.dirty = true;
+  }
+
+  /** Host: the sky for a wave. The clock moves on, the weather may change (boss waves bring storms). */
+  skyForWave(w) {
+    if (!this.sky) return;
+    const hour = NIGHT_START + (w - 1) * HOURS_PER_WAVE;
+    let weather = this.sky.weather;
+    if (w === 1) weather = 'clear';
+    else if (w % 3 === 0) weather = Math.random() < 0.7 ? 'storm' : 'fog';
+    else if (Math.random() < 0.6) {
+      const snow = this.G.settings.get('christmas') !== false ? 14 : 5;
+      const pool = [['clear', 40], ['fog', 20], ['rain', 24], ['storm', 8], ['snow', snow]];
+      let r = Math.random() * pool.reduce((a, [, n]) => a + n, 0);
+      weather = pool.find(([, n]) => (r -= n) < 0)?.[0] || 'clear';
+    }
+    this.sky.set({ hour, weather, cycle: false }, 25);
+    this.shareSky?.(25);
   }
 
   /** Into the mode (host and friends): the HUD, finite ammo, your loadout. */
@@ -259,6 +281,13 @@ export class UndeadMode {
     this.removeMerchantInteract();
     this.clearBosses();
     this.zs.clear(); this.crates = [];
+    this.applySky?.(3);
+  }
+
+  /** The wave the sun comes up. */
+  dawnNote() {
+    const h = (NIGHT_START + (this.wave - 1) * HOURS_PER_WAVE) % 24, prev = (h + 24 - HOURS_PER_WAVE) % 24;
+    return h >= 5.9 && prev < 5.9 ? 'The sun is coming up: you made it through the night' : '';
   }
 
   resetLoadout() {
@@ -301,7 +330,7 @@ export class UndeadMode {
       G.audio.play('snarl', 0.5);
     } else if (p === 'wave') {
       this.revive(prev === 'over');
-      this.banner(`Wave ${this.wave}`, this.wave === 1 ? 'They\'re coming out of the fog' : this.wave % POWER_EVERY === 0 ? 'The Power Machine is here: power up the gun in your hands' : this.wave === 2 ? 'Watch the glowing ones: they burst into acid' : '', 3.4);
+      this.banner(`Wave ${this.wave}`, this.wave === 1 ? 'They\'re coming out of the fog' : this.wave % POWER_EVERY === 0 ? 'The Power Machine is here: power up the gun in your hands' : this.wave === 2 ? 'Watch the glowing ones: they burst into acid' : this.dawnNote() || WEATHER_NOTE[this.sky?.weather] || '', 3.4);
       G.audio.play('bell');
       this.closeShop();
     } else if (p === 'boss') {
@@ -363,6 +392,7 @@ export class UndeadMode {
     this.spawnT = 1.5;
     this.ready.clear();
     this.nextCrate = w === 1 ? 30 : rand(35, 60);
+    this.skyForWave(w);
     this.setPhase('wave');
     this.dirty = true;
   }
@@ -414,6 +444,7 @@ export class UndeadMode {
       if (this.blocked(spot.x, spot.z, 0.8)) spot = { x: t.x + ((c.x - t.x) / d) * (R + 1.5), z: t.z + ((c.z - t.z) / d) * (R + 1.5) };
     }
     const max = Math.round((kind === 'stalker' ? 1150 : 1600) * (1 + 0.6 * (n - 1)) * (1 + 0.5 * (k - 1)));
+    this.skyForWave(w);
     this.bossInfo = { kind, t: tree, x: +spot.x.toFixed(2), z: +spot.z.toFixed(2), yaw: +Math.atan2(-(c.x - spot.x), -(c.z - spot.z)).toFixed(3), hp: max, max, wave: w };
     this.setPhase('boss');
     this.dirty = true;
@@ -909,7 +940,7 @@ export class UndeadMode {
     this.smoke.update(dt);
     // your flashlight (it's dark out here)
     const cam = G.camera;
-    this.flash.intensity = (G.vitals.dead && !G.vitals.downed) || G.titleMode() ? 0 : 38;
+    this.flash.intensity = (G.vitals.dead && !G.vitals.downed) || G.titleMode() ? 0 : 38 * (this.sky ? clamp((this.sky.darkness - 0.15) / 0.5, 0, 1) : 1);
     this.flash.position.copy(cam.position).add(_v.set(0.15, -0.12, 0).applyQuaternion(cam.quaternion));
     this.flashTarget.position.copy(cam.position).add(_v.set(0, 0, -10).applyQuaternion(cam.quaternion));
     if (this.shopOpen && (this.shopT = (this.shopT || 0) + dt) > 0.5) { this.shopT = 0; this.renderShop(); }

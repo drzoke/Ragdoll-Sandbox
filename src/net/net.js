@@ -416,7 +416,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [] };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record() };
   }
 
   // ================================================================== joining
@@ -494,6 +494,7 @@ export class Net {
     if (g.build) g.build.noSave = true;      // a friend's copy: the host's layout, not yours
     if (m.map && m.map !== g.getMap().def?.id) g.loadMap(m.map);
     g.build?.setAll(m.build || []);
+    if (m.sky) g.sky?.apply(m.sky);
     g.vehicles.exit(true);
     g.ragdolls.clear(g.ragdolls.keep);
     g.cleanUp(true);
@@ -1314,6 +1315,7 @@ export class Net {
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
       case 'build': g.build?.apply(e.op); break;
+      case 'sky': g.sky?.apply(e); break;
       case 'toast': g.hud.toast(e.s); g.onSystem?.(e.s); break;
       case 'world': this.rebuildWorld(e); break;
       case 'vs': g.onVs?.(e); break;

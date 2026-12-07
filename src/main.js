@@ -56,6 +56,7 @@ import { Inventory } from './ui/inventory.js';
 import { UndeadMode } from './mode/undead.js';
 import { PROP_MATERIALS } from './mode/props.js';
 import { Christmas, XMAS_MATERIALS } from './world/xmas.js';
+import { Atmosphere, TIMES as SKY_TIMES } from './world/sky.js';
 import { BRUTE_MATERIALS } from './mode/brute.js';
 
 const IS_SAFARI = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
@@ -106,6 +107,19 @@ const build = new BuildLayer({ physics });
 build.onAfter = () => { for (const r of ragdolls.list) r.wake?.(); };
 map.afterBuild = (m) => { christmas.decorate(m); build.attach(m); };
 map.load(startMap);
+// time of day and weather (Maps in the menu; VS Undead runs its own night)
+const sky = new Atmosphere({ scene, camera, map, audio, settings });
+sky.onMapLoaded(startMap);
+let skyShareT = 10;
+/** The sandbox's sky as picked under Maps (a friend in a room gets the host's; VS Undead runs its own). */
+function applySky(blend = 0) {
+  if (net.guest || undead?.active) return;
+  const t = settings.get('skyTime') || 'day';
+  sky.set({ hour: t === 'cycle' ? undefined : SKY_TIMES[t] ?? 12, cycle: t === 'cycle', weather: settings.get('skyWeather') || 'clear' }, blend);
+  shareSky(blend);
+}
+/** Host: the room's sky (on a change, and now and then while the day and night cycle runs). */
+function shareSky(b = 0) { net.emit({ t: 'sky', ...sky.record(), b }); }
 const player = new PlayerController(camera, map, physics);
 player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
 await stage(0.74, 'Preparing blood & gore');
@@ -118,13 +132,13 @@ build.onChange = (op) => net.emit({ t: 'build', op });     // a host's building 
 const net = new Net({
   scene, camera, physics, ragdolls, gore, hud, audio, settings,
   get player() { return player; }, get ballistics() { return ballistics; }, get explosives() { return explosives; }, get grab() { return grab; },
-  get tools() { return tools; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; },
+  get tools() { return tools; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
   version: document.getElementById('version')?.textContent.trim() || 'dev',
   getMap: () => map, loadMap: (id) => loadMap(id), cleanUp: (silent) => cleanUp(silent), removeAll: () => removeAllRagdolls(),
   timeScale: () => world.timeScale,
   onJoined: () => { timeIndex = TIME_STEPS.indexOf(1); },
   hurtMe: (dmg, opts) => { if (playing && !titleMode) vitals.hurt(dmg, opts); },
-  onLeft: () => { shownTimeScale = world.timeScale; hud.setTimeScale(world.timeScale); },
+  onLeft: () => { shownTimeScale = world.timeScale; hud.setTimeScale(world.timeScale); applySky(2); },
   onChat: (m) => chat.add(m.n, m.c, m.s),
   onSystem: (text) => chat.system(text),
   onVs: (e) => undead.onVs(e),
@@ -272,6 +286,7 @@ function loadMap(id) {
   ragdolls.clear(ragdolls.keep);
   cleanUp(true);
   map.load(def);
+  sky.onMapLoaded(def);
   makeButtons();
   player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
   if (graphics.passes?.ssr) graphics.passes.ssr.selects = [map.floor].filter(Boolean);
@@ -321,6 +336,12 @@ undead = new UndeadMode({
   titleMode: () => titleMode,
 });
 gadgets.onRemove = () => { undead.dirty = true; };
+sky.isHost = () => !net.guest;
+sky.onBolt = (b) => net.emit({ t: 'sky', bolt: b });
+undead.sky = sky;
+undead.shareSky = (b) => shareSky(b);
+undead.applySky = (b) => applySky(b);
+applySky(0);
 // ---- the loading screen for VS Undead (in and out): no frozen picture while the Dead Field builds ----
 const loading = new LoadingScreen({ renderer, scene, camera, tools });
 undead.onFriendEnter = () => loading.after({ sub: 'Entering the Dead Field' });
@@ -688,6 +709,10 @@ function syncSettingsUI() {
 for (const seg of menu.querySelectorAll('.seg[data-setting]')) {
   seg.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
+    if (seg.dataset.setting.startsWith('sky')) {
+      if (net.guest) { audio.play('deny'); hud.toast('Only the host can change the time and weather in this room'); return; }
+      if (undead.active) { audio.play('deny'); hud.toast('VS Undead has its own night and weather'); return; }
+    }
     if (seg.dataset.setting === 'graphics') settings.set('graphicsChosen', true);
     settings.set(seg.dataset.setting, b.dataset.v); audio.unlock(); audio.play('click');
   });
@@ -697,6 +722,7 @@ for (const rg of menu.querySelectorAll('input[type=range][data-setting]')) rg.ad
 settings.onChange((k, v) => {
   syncSettingsUI();
 if (autoGraphics) setTimeout(() => hud.toast(`Graphics set to ${LEVEL_NAMES[hw.level]} for this device (change it in Settings)`), 1200);
+  if (k === 'skyTime' || k === 'skyWeather') applySky(k === 'skyTime' ? 4 : 6);
   if (k === 'graphics') { graphics.apply(v); grab.setQuality(v); toolbox.setQuality(v); resize(); }
   if (k === 'touchControls') applyTouchMode();
 });
@@ -986,7 +1012,10 @@ function frame() {
   // VS Undead: a friend whose host went away goes back to the sandbox
   if (undead.active && undead.fromHost && !net.guest) { undead.fromHost = false; leaveUndead(); }
   undead.update(dt);
+  sky.update(dt, { title: titleMode, lamp: !undead.active && playing && (!vitals.dead || vitals.downed) });
+  christmas.hold = sky.wx.rain > 0.05;
   christmas.update(dt);
+  if (!net.guest && net.active && sky.cycle && (skyShareT -= dt) <= 0) { skyShareT = 10; shareSky(0); }
   gore.update(wdt, camera, renderer.domElement.height);
   map.update(titleMode ? title.focus : player.pos, dt);
   updateInteraction(dt);
@@ -1050,4 +1079,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

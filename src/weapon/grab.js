@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { registerViewLights } from './viewmodel.js';
 import * as CANNON from 'cannon-es';
 import { BlockArms, anchorPos } from './arms.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -219,9 +220,10 @@ export class GrabTool {
     this.scene.environment = environment;
     this.scene.environmentIntensity = 0.9;
     this.camera = new THREE.PerspectiveCamera(W.weaponFov, 1, 0.01, 10);
-    this.scene.add(new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4));
+    const hemi = new THREE.HemisphereLight(0xe8eef5, 0x55575a, 1.4); this.scene.add(hemi);
     const key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(0.6, 1, 0.4); this.scene.add(key);
     const rim = new THREE.DirectionalLight(0xbcd4ff, 0.9); rim.position.set(-1, 0.3, -0.6); this.scene.add(rim);
+    registerViewLights(this.scene, hemi, key, rim);
     this.pivot = new THREE.Group(); this.scene.add(this.pivot);
     this.gadget = buildGadget();
     this.gadget.root.scale.setScalar(0.5);

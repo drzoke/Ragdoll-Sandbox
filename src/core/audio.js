@@ -148,6 +148,45 @@ export class Audio {
     }
   }
 
+  /**
+   * Weather that keeps going: rain 0..1 (a hiss with a low patter under it) and wind 0..1 (a
+   * slow, gusting howl). muffle 0..1: under a roof it sounds duller and further away.
+   */
+  weather(rain, wind, muffle = 0) {
+    if (!this.ctx) return;
+    let n = this.weatherNodes;
+    if (!n) {
+      if (rain <= 0.001 && wind <= 0.001) return;
+      const ctx = this.ctx;
+      const loop = (type, freq, q, rate) => {
+        const s = ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.playbackRate.value = rate;
+        const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
+        const g = ctx.createGain(); g.gain.value = 0;
+        s.connect(f).connect(g); s.start();
+        return { s, f, g };
+      };
+      const hi = loop('bandpass', 3400, 0.5, 0.93), lo = loop('lowpass', 800, 0.6, 0.71), wn = loop('bandpass', 420, 1.6, 0.37);
+      const muff = ctx.createBiquadFilter(); muff.type = 'lowpass'; muff.frequency.value = 16000;
+      for (const x of [hi, lo, wn]) x.g.connect(muff);
+      muff.connect(this.master);
+      // gusts: slow wobbles on the wind's loudness and pitch
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 0.11;
+      const lfo2 = ctx.createOscillator(); lfo2.frequency.value = 0.043;
+      const lg = ctx.createGain(); lg.gain.value = 0;
+      const pg = ctx.createGain(); pg.gain.value = 140;
+      lfo.connect(lg).connect(wn.g.gain); lfo2.connect(lg);
+      lfo.connect(pg).connect(wn.f.frequency); lfo2.connect(pg);
+      lfo.start(); lfo2.start();
+      n = this.weatherNodes = { hi, lo, wn, muff, lg };
+    }
+    const t = this.ctx.currentTime;
+    n.hi.g.gain.setTargetAtTime(rain * 0.045, t, 0.5);
+    n.lo.g.gain.setTargetAtTime(rain * 0.07, t, 0.5);
+    n.wn.g.gain.setTargetAtTime(wind * 0.05, t, 0.8);
+    n.lg.gain.setTargetAtTime(wind * 0.025, t, 0.8);
+    n.muff.frequency.setTargetAtTime(16000 - muffle * 15000, t, 0.3);
+  }
+
   /** Defibrillator charging whine: rises in pitch over dur seconds. Returns a stop() function. */
   charge(dur = 1.1) {
     if (!this.ctx) return () => {};
@@ -420,6 +459,27 @@ export class Audio {
         this._noise(t, 0.12, { type: 'highpass', freq: 1800, gain: 0.8, decay: 0.1 });
         this._noise(t + 0.05, 2.4, { freq: 260, gain: 1.1, attack: 0.05, decay: 2.3, toReverb: true });
         this._tone(t, 46, 1.8, { gain: 0.4, endFreq: 30 });
+        break;
+      case 'thunderFar':
+        // a long rolling rumble, no crack
+        for (let i = 0; i < 5; i++) this._noise(t + i * 0.38 + Math.random() * 0.25, 1.0, { freq: 180 + Math.random() * 120, gain: 0.55 - i * 0.07, attack: 0.15, decay: 0.95, toReverb: true });
+        this._tone(t + 0.1, 38, 2.2, { gain: 0.3, endFreq: 28 });
+        break;
+      case 'ignite': this._noise(t, 0.5, { type: 'bandpass', freq: 900, q: 0.8, gain: 0.7, attack: 0.03, decay: 0.45, toReverb: true }); this._noise(t, 0.3, { freq: 300, gain: 0.6, decay: 0.28 }); break;
+      case 'bottle': { const f = 1900 + Math.random() * 500; this._noise(t, 0.22, { type: 'highpass', freq: 3500, gain: 0.9, decay: 0.18 }); this._tone(t, f, 0.25, { gain: 0.1, type: 'triangle', endFreq: f * 0.9 }); this._tone(t + 0.03, f * 1.6, 0.2, { gain: 0.06, type: 'triangle' }); for (let i = 0; i < 4; i++) this._tone(t + 0.05 + Math.random() * 0.25, 2500 + Math.random() * 2500, 0.05, { gain: 0.04, type: 'triangle' }); break; }
+      case 'flashbang':
+        this._noise(t, 0.6, { freq: 7000, gain: 1.3, decay: 0.45, toReverb: true });
+        this._noise(t, 0.1, { type: 'highpass', freq: 3000, gain: 1.0, decay: 0.08 });
+        this._tone(t, 120, 0.3, { gain: 0.5, endFreq: 40 });
+        break;
+      case 'ring': this._tone(t, 3800, 3.2, { gain: 0.05, endFreq: 3700 }); this._tone(t, 5100, 2.4, { gain: 0.02, endFreq: 5050 }); break;
+      case 'stick': this._noise(t, 0.08, { freq: 700, gain: 0.6, decay: 0.07 }); this._tone(t + 0.02, 260, 0.08, { gain: 0.12, type: 'square', endFreq: 180 }); break;
+      case 'beep': this._tone(t, 2300, 0.07, { gain: 0.08, type: 'square' }); break;
+      case 'scream':
+        this._tone(t, 520, 1.3, { gain: 0.16, type: 'sawtooth', endFreq: 380 });
+        this._tone(t + 0.02, 790, 1.2, { gain: 0.09, type: 'sawtooth', endFreq: 560 });
+        this._tone(t, 1180, 1.0, { gain: 0.05, type: 'square', endFreq: 900 });
+        this._noise(t, 1.3, { type: 'bandpass', freq: 2400, q: 1.4, gain: 0.5, attack: 0.08, decay: 1.2, toReverb: true });
         break;
       case 'powerUp':
         this._tone(t, 110, 1.4, { gain: 0.16, type: 'sawtooth', endFreq: 880 });
