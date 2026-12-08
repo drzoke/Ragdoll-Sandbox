@@ -75,6 +75,9 @@ const POWER_SPOT = [-7.5, 0, 0.5], POWER_EVERY = 10;
 const NIGHT_START = 20.4, HOURS_PER_WAVE = 0.75;
 const ELITE_NOTE = { 4: 'Crawlers are coming: watch the grass', 5: 'Screamers rile up the others: shoot them first', 7: 'Riot shields stop bullets from the front: go around them or blow them up' };
 const WEATHER_NOTE = { rain: 'It\'s starting to rain', storm: 'A storm is rolling in', fog: 'The fog is closing in', snow: 'It\'s starting to snow' };
+// a blood moon night now and then (from wave 4, while it's still dark): twice the dead, and wilder
+// ones, for twice the points
+const BLOOD = { from: 4, last: 11, chance: 0.22, sure: 8, size: 2, pts: 2, elite: 2, speed: 1.12 };
 const CAP = { minimum: 6, verylow: 7, low: 9, medium: 12, high: 16, ultra: 20 };
 const HEAD_CAUSES = ['Head off', 'Head destroyed', 'Brain destroyed'];
 const fmt = (n) => Math.round(n).toLocaleString('en-US');
@@ -162,6 +165,7 @@ export class UndeadMode {
     const u = this.ui;
     u.hud.querySelector('b').textContent = this.wave || 1;
     u.hud.classList.toggle('boss', this.phase === 'boss');
+    u.hud.classList.toggle('blood', !!this.bloodMoon && this.phase === 'wave');
     let sub = '';
     if (this.phase === 'prep') sub = `Get ready: the dead come in ${Math.ceil(this.timer)} s`;
     else if (this.phase === 'wave') sub = `${this.left} zombie${this.left === 1 ? '' : 's'} left`;
@@ -194,7 +198,8 @@ export class UndeadMode {
     this.crates = []; this.zs.clear(); this.nextCrate = 25; this.crateId = 1;
     this.clearBosses(); this.bossInfo = null; this.bossEndT = -1;
     this.acid?.clear();
-    this.sky?.set({ hour: NIGHT_START - 0.4, weather: 'clear', cycle: false }, 0);
+    this.bloodMoon = false; this.hadBlood = false; this.lastBlood = 0;
+    this.sky?.set({ hour: NIGHT_START - 0.4, weather: 'clear', cycle: false, blood: 0 }, 0);
     this.shareSky?.(0);
     this.setPhase('prep');
     this.dirty = true;
@@ -213,8 +218,9 @@ export class UndeadMode {
       let r = Math.random() * pool.reduce((a, [, n]) => a + n, 0);
       weather = pool.find(([, n]) => (r -= n) < 0)?.[0] || 'clear';
     }
-    this.sky.set({ hour, weather, cycle: false }, 25);
-    this.shareSky?.(25);
+    if (this.bloodMoon) weather = 'clear';
+    this.sky.set({ hour, weather, cycle: false, blood: this.bloodMoon ? 1 : 0 }, this.bloodMoon ? 10 : 25);
+    this.shareSky?.(this.bloodMoon ? 10 : 25);
   }
 
   /** Into the mode (host and friends): the HUD, finite ammo, your loadout. */
@@ -335,6 +341,7 @@ export class UndeadMode {
       G.audio.play('snarl', 0.5);
     } else if (p === 'wave') {
       this.revive(prev === 'over');
+      if (this.bloodMoon) { this.banner('Blood Moon', `Wave ${this.wave}: twice the dead, and wilder. Twice the points.`, 4.2); G.audio.play('bloodmoon'); this.closeShop(); return; }
       this.banner(`Wave ${this.wave}`, this.wave === 1 ? 'They\'re coming out of the fog' : this.wave % POWER_EVERY === 0 ? 'The Power Machine is here: power up the gun in your hands' : this.wave === 2 ? 'Watch the glowing ones: they burst into acid' : ELITE_NOTE[this.wave] || this.dawnNote() || WEATHER_NOTE[this.sky?.weather] || '', 3.4);
       G.audio.play('bell');
       this.closeShop();
@@ -392,7 +399,11 @@ export class UndeadMode {
   startWave(w) {
     if (w % 3 === 0) { this.startBoss(w); return; }
     this.wave = w;
-    this.toSpawn = this.waveSize(w);
+    // a blood moon? (never two in a row; always one by wave 8)
+    this.bloodMoon = w >= BLOOD.from && w <= BLOOD.last && w % POWER_EVERY !== 0 && this.lastBlood !== w - 1 && w - this.lastBlood > 2
+      && (Math.random() < BLOOD.chance || (w >= BLOOD.sure && !this.hadBlood));
+    if (this.bloodMoon) { this.hadBlood = true; this.lastBlood = w; }
+    this.toSpawn = this.waveSize(w) * (this.bloodMoon ? BLOOD.size : 1);
     this.left = this.toSpawn;
     this.spawnT = 1.5;
     this.ready.clear();
@@ -403,7 +414,12 @@ export class UndeadMode {
   }
 
   endWave() {
-    const bonus = 40 + 10 * this.wave;
+    const bonus = (40 + 10 * this.wave) * (this.bloodMoon ? BLOOD.pts : 1);
+    if (this.bloodMoon) {
+      this.bloodMoon = false;
+      this.sky?.set({ blood: 0 }, 15);
+      this.shareSky?.(15);
+    }
     for (const id of this.players()) this.addPts(id, bonus, `Wave cleared +${bonus}`);
     this.timer = BREAK; this.left = 0;
     this.ready.clear();
@@ -415,6 +431,7 @@ export class UndeadMode {
   startBoss(w) {
     const G = this.G, bd = G.map.bounds;
     this.wave = w;
+    this.bloodMoon = false;
     this.toSpawn = 0; this.left = 1;
     this.ready.clear();
     this.nextCrate = rand(20, 30);
@@ -533,9 +550,10 @@ export class UndeadMode {
     let elite = kind;
     if (!elite && !acid && !runner && !minion) {
       const screamers = [...this.zs].filter((z) => z.elite === 'scream' && z.health.alive).length;
-      if (w >= 4 && Math.random() < Math.min(0.16, 0.05 + 0.01 * w)) elite = 'crawl';
-      else if (w >= 5 && screamers < 2 && Math.random() < Math.min(0.11, 0.03 + 0.007 * w)) elite = 'scream';
-      else if (w >= 7 && Math.random() < Math.min(0.16, 0.04 + 0.009 * w)) elite = 'riot';
+      const em = this.bloodMoon ? BLOOD.elite : 1;
+      if (w >= 4 && Math.random() < Math.min(0.16, 0.05 + 0.01 * w) * em) elite = 'crawl';
+      else if (w >= 5 && screamers < 2 && Math.random() < Math.min(0.11, 0.03 + 0.007 * w) * em) elite = 'scream';
+      else if (w >= 7 && Math.random() < Math.min(0.16, 0.04 + 0.009 * w) * em) elite = 'riot';
     }
     // (screamers and crawlers go bare: you can see what they are)
     const plain = elite === 'scream' || elite === 'crawl';
@@ -545,7 +563,7 @@ export class UndeadMode {
     const r = G.ragdolls.spawn([pos.x, 0, pos.z], yaw, { zombie: true, armor: { helmet, vest, shield: elite === 'riot' } });
     const br = r.brain;
     br.sight = 400;
-    br.chaseMul = runner ? rand(2.6, 3.0) + Math.min(0.4, 0.04 * w) : rand(1.5, 1.8) + Math.min(0.7, 0.06 * w);
+    br.chaseMul = (runner ? rand(2.6, 3.0) + Math.min(0.4, 0.04 * w) : rand(1.5, 1.8) + Math.min(0.7, 0.06 * w)) * (this.bloodMoon ? BLOOD.speed : 1);
     br.dmgMul = Math.min(2.6, 1.15 + 0.11 * (w - 1));
     br.cdMul = Math.max(0.55, 1 - 0.04 * (w - 1));          // and attack more often
     // headshots are the way to put them down; the body takes a lot more punishment, more each wave
@@ -598,7 +616,7 @@ export class UndeadMode {
       if (!this.active || !this.host || !r.vs || !r.health.alive || (this.phase !== 'wave' && this.phase !== 'boss')) return;
       if (r.vs.hitPts >= HIT_PTS_MAX) return;
       r.vs.hitPts += HIT_PTS;
-      this.addPts(b.owner || this.me(), HIT_PTS);
+      this.addPts(b.owner || this.me(), HIT_PTS * (this.bloodMoon ? BLOOD.pts : 1));
     };
   }
 
@@ -724,7 +742,7 @@ export class UndeadMode {
         if (!z.vs.noPts) {
           const by = z.lastBy || me;
           const head = HEAD_CAUSES.includes(z.health.deathCause);
-          const n = (head ? KILL_HEAD : KILL_BODY) + (z.elite ? 30 : 0);
+          const n = ((head ? KILL_HEAD : KILL_BODY) + (z.elite ? 30 : 0)) * (this.bloodMoon ? BLOOD.pts : 1);
           this.kills[by] = (this.kills[by] || 0) + 1;
           this.addPts(by, n, z.elite ? `${ELITE_NAMES[z.elite]} +${n}` : head ? `Headshot +${n}` : `Kill +${n}`);
         }
@@ -798,7 +816,7 @@ export class UndeadMode {
       pts: this.pts, k: this.kills, rd: [...this.ready],
       cr: this.crates.map((c) => [c.id, +c.x.toFixed(2), +c.z.toFixed(2), +c.y.toFixed(2), c.landed ? 1 : 0, +c.yaw.toFixed(2)]),
       gd: this.G.gadgets.list.map((g) => this.G.gadgets.record(g)),
-      bs: this.phase === 'boss' ? this.bossInfo : null, mn: this.minionsAlive(),
+      bs: this.phase === 'boss' ? this.bossInfo : null, mn: this.minionsAlive(), bm: this.bloodMoon ? 1 : 0,
     };
   }
 
@@ -810,6 +828,7 @@ export class UndeadMode {
     this.fromHost = true;
     if (s.gid !== this.seenGid) { this.seenGid = s.gid; this.resetLoadout(); }
     this.wave = s.w; this.timer = s.tm; this.left = s.l;
+    this.bloodMoon = !!s.bm;
     this.pts = s.pts || {}; this.kills = s.k || {}; this.ready = new Set(s.rd || []);
     this.bossInfo = s.bs || this.bossInfo; this.minionCount = s.mn || 0;
     this.crates = (s.cr || []).map(([id, x, z, y, landed, yaw]) => ({ id, x, z, y, landed: !!landed, yaw }));
@@ -993,6 +1012,10 @@ export class UndeadMode {
     this.stalker?.update(dt);
     this.acid.update(dt);
     this.revives.update(dt);
+    if (this.bloodMoon && this.phase === 'wave' && (this.bloodEyeT = (this.bloodEyeT || 0) - dt) <= 0) {
+      this.bloodEyeT = 0.5;
+      for (const r of G.ragdolls.list) if (r.zombie && !r.removed && r.health.alive && (!r.raging || r.rageT < 1)) enrage(r, 1.5);
+    }
     for (const r of G.ragdolls.list) if (r.raging) updateRage(r, dt);
     // back up (or out): your fists and blades come back to the bar
     if (this.wasDowned && !G.vitals.downed && this.barSaved) {

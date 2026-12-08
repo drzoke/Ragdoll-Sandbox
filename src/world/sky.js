@@ -57,7 +57,7 @@ const DOME_VERT = `
   }`;
 const DOME_FRAG = `
   uniform vec3 uZen, uHor, uFog, uSunDir, uMoonDir, uSunCol, uCloud;
-  uniform float uSunVis, uMoonVis, uStars, uHaze, uOver, uFlash, uTime, uDay;
+  uniform float uSunVis, uMoonVis, uStars, uHaze, uOver, uFlash, uTime, uDay, uBlood;
   varying vec3 vDir;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   float noise(vec3 x) {
@@ -86,9 +86,12 @@ const DOME_FRAG = `
     // the moon
     float md = dot(d, uMoonDir);
     col += vec3(0.3, 0.36, 0.5) * pow(max(md, 0.0), 30.0) * 0.4 * uMoonVis * (1.0 - uOver * 0.7);
-    float disc = smoothstep(0.99935, 0.99965, md);
+    // a blood moon: bigger, red, with a red glow round it and a red cast over the whole sky
+    col += vec3(0.75, 0.08, 0.04) * (pow(max(md, 0.0), 6.0) * 0.55 + pow(max(md, 0.0), 60.0) * 0.6) * uBlood * uMoonVis;
+    float disc = smoothstep(mix(0.99935, 0.9985, uBlood), mix(0.99965, 0.99895, uBlood), md);
     float shade = 0.82 + 0.18 * noise(d * 900.0);
-    col = mix(col, vec3(0.85, 0.89, 1.0) * 1.25 * shade, disc * uMoonVis * (1.0 - uOver * 0.92));
+    vec3 moonCol = mix(vec3(0.85, 0.89, 1.0) * 1.25, vec3(1.25, 0.32, 0.18), uBlood);
+    col = mix(col, moonCol * shade, disc * uMoonVis * (1.0 - uOver * 0.92));
     // clouds: drifting patches on a clear day, a low grey ceiling in bad weather
     if (y > -0.05) {
       vec2 uv = d.xz / (max(y, 0.0) + 0.14);
@@ -101,6 +104,7 @@ const DOME_FRAG = `
     float band = 1.0 - smoothstep(0.0, 0.22 + uHaze * 0.6, y);
     col = mix(col, uFog, clamp(max(band, uHaze * (1.0 - 0.35 * clamp(y, 0.0, 1.0))), 0.0, 1.0));
     col += uFlash * vec3(0.72, 0.78, 1.0);
+    col = mix(col, col * vec3(1.5, 0.42, 0.36) + vec3(0.035, 0.0, 0.0), uBlood * 0.85);
     gl_FragColor = vec4(col, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -239,6 +243,7 @@ export class Atmosphere {
     this.boltT = 8 + Math.random() * 8;
     this.indoors = false; this.indoorT = 0; this.precipAlpha = 0;
     this.darkness = 0;            // 0 bright day .. 1 night (the flashlight comes on)
+    this.blood = 0; this.bloodTo = 0; this.bloodRate = 1;   // VS Undead's blood moon (0..1)
     this.ray = new THREE.Raycaster(); this.ray.far = 40;
     this.isHost = () => true;     // set by main.js: only the host (or alone) starts lightning
     this.onBolt = null;           // set by main.js: tell the room about a strike
@@ -250,7 +255,7 @@ export class Atmosphere {
       uniforms: {
         uZen: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uCloud: { value: new THREE.Color() },
         uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uMoonDir: { value: new THREE.Vector3(0, -1, 0) }, uSunCol: { value: new THREE.Color() },
-        uSunVis: { value: 0 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uHaze: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uDay: { value: 1 },
+        uSunVis: { value: 0 }, uMoonVis: { value: 0 }, uStars: { value: 0 }, uHaze: { value: 0 }, uOver: { value: 0 }, uFlash: { value: 0 }, uTime: { value: 0 }, uDay: { value: 1 }, uBlood: { value: 0 },
       },
       vertexShader: DOME_VERT, fragmentShader: DOME_FRAG,
     }));
@@ -316,8 +321,9 @@ export class Atmosphere {
    * Set the time and/or the weather. blend: seconds to ease into it (0 = at once).
    * { hour, weather, cycle }: leave one out to keep it.
    */
-  set({ hour, weather, cycle } = {}, blend = 0) {
+  set({ hour, weather, cycle, blood } = {}, blend = 0) {
     if (cycle !== undefined) this.cycle = !!cycle;
+    if (blood !== undefined) { this.bloodTo = blood ? 1 : 0; this.bloodRate = 1 / Math.max(blend, 0.001); }
     if (hour !== undefined && hour !== null) {
       const h = ((hour % 24) + 24) % 24;
       if (blend > 0) {
@@ -334,14 +340,14 @@ export class Atmosphere {
   }
 
   /** What friends need to see the same sky. */
-  record() { return { h: Math.round(this.hourTo * 1000) / 1000 % 24, w: this.weather, c: this.cycle ? 1 : 0 }; }
+  record() { return { h: Math.round(this.hourTo * 1000) / 1000 % 24, w: this.weather, c: this.cycle ? 1 : 0, bm: this.bloodTo }; }
   /** A friend: the host's sky. */
   apply(e, blend = 0) {
     if (e.bolt) { this.strike(e.bolt); return; }
     // the cycle drifts a little between updates: jump only when it's far off
     let h = e.h;
     if (e.c && this.cycle) { let d = ((h - this.hour) % 24 + 36) % 24 - 12; if (Math.abs(d) < 0.15) h = undefined; }
-    this.set({ hour: h, weather: e.w, cycle: !!e.c }, e.b ?? blend);
+    this.set({ hour: h, weather: e.w, cycle: !!e.c, blood: e.bm || 0 }, e.b ?? blend);
   }
 
   // ------------------------------------------------------------ the look
@@ -433,6 +439,7 @@ export class Atmosphere {
       for (const n in to) this.wx[n] = this.wxFrom[n] + (to[n] - this.wxFrom[n]) * k;
     }
     const W = this.wx;
+    if (this.blood !== this.bloodTo) this.blood = this.bloodTo > this.blood ? Math.min(this.bloodTo, this.blood + dt * this.bloodRate) : Math.max(this.bloodTo, this.blood - dt * this.bloodRate);
     const cam = this.camera.getWorldPosition(_cam);
 
     if (title) {
@@ -462,7 +469,14 @@ export class Atmosphere {
     const over = W.over;
     const fogC = grey(_fog.copy(S.hor), W.grey * over).multiplyScalar(1 - W.dark * over * 0.6);
     if (W.snow > 0) fogC.lerp(_c.setRGB(0.62, 0.65, 0.7).multiplyScalar(0.25 + 0.75 * (1 - this.darknessOf(S))), W.snow * 0.5);
-    map.sun.intensity = S.light * lightK * W.light;
+    // the blood moon: red moonlight and a dark red haze
+    const bl = this.blood;
+    if (bl > 0) {
+      S.lightC.lerp(_c.setRGB(1, 0.32, 0.24), bl * 0.85);
+      S.hemiS.lerp(_c.setRGB(0.42, 0.1, 0.08), bl * 0.7);
+      fogC.lerp(_c.setRGB(0.16, 0.025, 0.02), bl * 0.75);
+    }
+    map.sun.intensity = S.light * lightK * W.light * (1 + bl * 0.7);
     map.sun.color.copy(S.lightC);
     map.hemi.intensity = S.hemi * W.hemi + this.flash * 2.2;
     map.hemi.color.copy(grey(_c.copy(S.hemiS), W.grey * over * 0.6));
@@ -493,6 +507,7 @@ export class Atmosphere {
     U.uFlash.value = this.flash * 0.45 * (1 - U.uHaze.value * 0.5);
     U.uTime.value = this.time;
     U.uDay.value = sunUp;
+    U.uBlood.value = bl;
 
     // lightning: the host (or you alone) decides when; friends get the same strike
     if (W.rain > 1.2 && this.weather === 'storm' && this.isHost()) {

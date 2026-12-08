@@ -115,7 +115,7 @@ let skyShareT = 10;
 function applySky(blend = 0) {
   if (net.guest || undead?.active) return;
   const t = settings.get('skyTime') || 'day';
-  sky.set({ hour: t === 'cycle' ? undefined : SKY_TIMES[t] ?? 12, cycle: t === 'cycle', weather: settings.get('skyWeather') || 'clear' }, blend);
+  sky.set({ hour: t === 'cycle' ? undefined : SKY_TIMES[t] ?? 12, cycle: t === 'cycle', weather: settings.get('skyWeather') || 'clear', blood: 0 }, blend);
   shareSky(blend);
 }
 /** Host: the room's sky (on a change, and now and then while the day and night cycle runs). */
