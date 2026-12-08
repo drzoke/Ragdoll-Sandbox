@@ -51,6 +51,7 @@ import { Saves } from './ui/saves.js';
 import { AutoGun } from './weapon/autogun.js';
 import { AUTO_MATERIALS } from './weapon/modelAuto.js';
 import { Gadgets, PlaceTool, GADGET_MATERIALS } from './mode/gadgets.js';
+import { Hazards, HAZARD_MATERIALS } from './world/hazards.js';
 import { LoadingScreen } from './ui/loading.js';
 import { Inventory } from './ui/inventory.js';
 import { UndeadMode } from './mode/undead.js';
@@ -132,7 +133,7 @@ build.onChange = (op) => net.emit({ t: 'build', op });     // a host's building 
 const net = new Net({
   scene, camera, physics, ragdolls, gore, hud, audio, settings,
   get player() { return player; }, get ballistics() { return ballistics; }, get explosives() { return explosives; }, get grab() { return grab; },
-  get tools() { return tools; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
+  get tools() { return tools; }, get hazards() { return hazards; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
   version: document.getElementById('version')?.textContent.trim() || 'dev',
   getMap: () => map, loadMap: (id) => loadMap(id), cleanUp: (silent) => cleanUp(silent), removeAll: () => removeAllRagdolls(),
   timeScale: () => world.timeScale,
@@ -165,10 +166,12 @@ function makeButtons() {
 }
 makeButtons();
 
+let hazards = null;     // the barrels and crates (made further down)
 function cleanUp(silent = false) {
   if (grab.held?.kind === 'gib') grab.release();
   gore.clear(); ballistics.clear(); explosives.clear(); pistol.casings.clear(); shotgun.hulls.clear(); sniper.casings.clear(); musket.smoke.clear(); minigun.casings.clear();
   map.onCleanUp?.();   // e.g. broken windows go back in
+  hazards?.reset();    // and the barrels and crates
   if (title) title.dirty = true;   // the title screen's blood went too: rebuild it next time
   if (!silent) hud.toast('Cleaned up');
   net.cleanedUp();
@@ -243,6 +246,10 @@ let undead = null;     // VS Undead (made further down)
 const gadgets = new Gadgets({ scene, map, ragdolls, audio });
 gadgets.explosives = explosives; gadgets.ballistics = ballistics;
 gadgets.physics = physics; gadgets.gore = gore; gadgets.ear = () => player.pos;
+// fuel barrels, crates and gas pumps on the maps: they blow up and burn
+hazards = new Hazards({ scene, map, physics, audio, gore, explosives, ragdolls, player });
+hazards.onNet = (e) => net.emit({ t: 'hz', ...e });
+hazards.load(map.hazardSpots);
 const placeOpts = { mainCamera: camera, mainScene: scene, gadgets, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
 const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('sentry', placeOpts);
 const boardsTool = new PlaceTool('boards', placeOpts), sandbagTool = new PlaceTool('sandbags', placeOpts), spikeTool = new PlaceTool('spikes', placeOpts);
@@ -255,7 +262,7 @@ trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); t
 trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterials(shotgun.gun.root); trackMaterials(sniper.gun.root); trackMaterials(sniper.mag); trackMaterials(musket.gun.root); for (const t of throwTools) trackMaterials(t.model.root);
 trackMaterials(explosives.template.root);
 for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
-for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
+for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(HAZARD_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
 trackMaterials(machete.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
 for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
@@ -293,6 +300,7 @@ function loadMap(id) {
   ragdolls.clear(ragdolls.keep);
   cleanUp(true);
   map.load(def);
+  hazards.load(map.hazardSpots);
   sky.onMapLoaded(def);
   makeButtons();
   player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
@@ -336,7 +344,7 @@ spawnMenu.onRemoveVehicles = () => {
 
 // ---- VS Undead (see mode/undead.js): co-op zombie waves on the Dead Field ----
 undead = new UndeadMode({
-  scene, camera, map, ragdolls, player, vitals, audio, hud, net, toolbox, tools, pistol, explosives, ballistics, gadgets, physics, settings, gore, input,
+  scene, camera, map, ragdolls, player, vitals, audio, hud, net, toolbox, tools, pistol, explosives, ballistics, gadgets, hazards, physics, settings, gore, input,
   loadMap: (id) => loadMap(id),
   setOverlay: (open) => onToolboxChange(open),
   exitToTitle: () => loading.run({ sub: 'Back to the sandbox' }, () => showTitle(), ['Burying the dead', 'Preparing the shaders', 'Almost there']),
@@ -357,7 +365,7 @@ undead.onFriendEnter = () => loading.after({ sub: 'Entering the Dead Field' });
 undead.onFriendLeave = () => loading.after({ sub: 'Back to the sandbox' });
 // ---- the inventory (I): your figure with its armour, ammo, points and items ----
 const inventory = new Inventory({ toolbox, tools, vitals, net, settings, audio, setOverlay: (open) => onToolboxChange(open), get undead() { return undead; } });
-explosives.onBlast = (c, owner) => { if (undead.active) { undead.boss?.onBlast(c, owner); gadgets.blast(c); } };
+explosives.onBlast = (c, owner) => { hazards.blast(c); if (undead.active) { undead.boss?.onBlast(c, owner); gadgets.blast(c); } };
 gadgets.extraFoes = () => (undead.boss?.targetable ? [undead.boss.foe] : null);
 gadgets.onBlow = (p) => net.emit({ t: 'boom', id: -1, p: [p.x, p.y, p.z] });
 /** Out of VS Undead, back to a sandbox map. */
@@ -1018,6 +1026,7 @@ function frame() {
   ballistics.update(wdt, dt);
   explosives.update(wdt);
   gadgets.update(wdt, !net.guest);
+  hazards.update(wdt, !net.guest);
   // VS Undead: a friend whose host went away goes back to the sandbox
   if (undead.active && undead.fromHost && !net.guest) { undead.fromHost = false; leaveUndead(); }
   undead.update(dt);
@@ -1088,4 +1097,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

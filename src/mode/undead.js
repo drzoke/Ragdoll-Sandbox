@@ -427,6 +427,7 @@ export class UndeadMode {
     for (const id of this.players()) this.addPts(id, bonus, `Wave cleared +${bonus}`);
     this.timer = BREAK; this.left = 0;
     this.ready.clear();
+    this.G.hazards?.restock();      // the barrels and crates are back for the next wave
     this.setPhase('break');
     this.dirty = true;
   }

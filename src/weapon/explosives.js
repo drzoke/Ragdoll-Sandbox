@@ -198,12 +198,14 @@ export class Explosives {
    * direction it was flying), which burns anything standing in it and sets bodies alight.
    * ghost: a friend's copy of the host's fire (it only burns you; the host's game does the rest).
    */
-  molotov(c, owner = 0, dir = null, { ghost = false, seed = 0 } = {}) {
+  molotov(c, owner = 0, dir = null, { ghost = false, seed = 0, spread = false, gen = 0 } = {}) {
     const ground = this.gore.particles.surfaceHeight(c.x, c.y + 0.1, c.z);
     const at = new THREE.Vector3(c.x, ground, c.z);
     const d = dir && dir.lengthSq() > 1e-4 ? dir.clone().setY(0).normalize() : new THREE.Vector3(0, 0, 1);
-    this.audio.play('bottle');
-    this.audio.play('ignite', 1);
+    // spread: burning fuel from a barrel, or a grass fire creeping on (no bottle, no glass)
+    if (!spread) this.audio.play('bottle');
+    const ear = this.camera.position.distanceTo(at);
+    this.audio.play('ignite', spread ? Math.max(0.08, Math.min(0.7, 1 - ear / 30)) : 1);
     // the splash: the main pool and a few tongues of fire running on ahead of it
     let s = (seed || 1) * 9301 + 49297;
     const rnd = () => { s = (s * 9301 + 49297) % 233280; return s / 233280; };
@@ -215,7 +217,8 @@ export class Explosives {
       p.y = this.gore.particles.surfaceHeight(p.x, ground + 0.3, p.z);
       spots.push({ p, r: FIRE.radius * (0.65 - i * 0.08), delay: 0.12 + i * 0.12 });
     }
-    const fire = { at, spots, age: 0, life: FIRE.life, owner, ghost, flames: [], tick: 0, light: null };
+    if (spread) for (const sp of spots) sp.r *= 0.85;
+    const fire = { at, spots, age: 0, life: FIRE.life * (spread ? 0.9 : 1), owner, ghost, flames: [], tick: 0, light: null, gen, dir: d.clone() };
     // flames: sprites spread over the patch, each flickering and rising
     for (const sp of spots) {
       const n = sp === spots[0] ? 16 : 7;
@@ -229,7 +232,7 @@ export class Explosives {
       }
     }
     // a burst of fire on impact
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < (spread ? 0 : 10); i++) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.tex.fire, blending: THREE.AdditiveBlending, color: new THREE.Color(1, 0.7, 0.35), transparent: true, depthWrite: false, opacity: 0.9 }));
       const vel = new THREE.Vector3(rand(-1, 1), rand(0.5, 1.6), rand(-1, 1)).multiplyScalar(rand(1.5, 3.5)).addScaledVector(d, 2);
       sp.position.copy(at).setY(ground + 0.3);
@@ -237,7 +240,7 @@ export class Explosives {
       this.fx.push({ s: sp, life: rand(0.5, 0.9), age: 0, fn: (f, k, dt) => { sp.position.addScaledVector(vel, dt); vel.multiplyScalar(1 - dt * 3); sp.scale.setScalar(0.8 + k * 1.8); sp.material.opacity = 0.85 * (1 - k); } });
     }
     // glass
-    for (let i = 0; i < 40 && this.sparks.length < this.maxSparks; i++) {
+    for (let i = 0; i < (spread ? 0 : 40) && this.sparks.length < this.maxSparks; i++) {
       const v = new THREE.Vector3(rand(-1, 1), rand(0.2, 1), rand(-1, 1)).normalize().multiplyScalar(rand(2, 6));
       this.sparks.push({ p: at.clone().setY(ground + 0.1), v, life: rand(0.3, 0.8), age: 0, floor: ground + 0.01 });
     }

@@ -105,6 +105,7 @@ export const CEMETERY = {
   ragdollSpawn: { pos: [0, 0, -30], yaw: 0 },
   merchantSpot: { pos: [0, 0, -5], yaw: 0 },
   noRagdoll: true,
+  dryGrass: true,                // a fire out here spreads through the dead grass
   buttons: [],
 
   build(map) {
@@ -242,5 +243,10 @@ export const CEMETERY = {
         if (m.position.z > HALF + 8) m.position.z = -HALF - 8; else if (m.position.z < -HALF - 8) m.position.z = HALF + 8;
       }
     });
+    // fuel barrels and crates left about: a bullet or a fire sets them off (back every break)
+    for (const [k, x, z, yaw] of [['barrel', 10, 8, 0], ['barrel', 10.7, 8.45, 0.5], ['crate', 11.2, 9.6, 0.3],
+      ['barrel', -12, -6, 0], ['crate', -13.1, -6.6, -0.2], ['crate', -12.6, -7.6, 0.4],
+      ['barrel', 5, -15, 0], ['barrel', 5.6, -15.6, 0.3], ['crate', -15, 14, 0.1], ['crate', -14, 14.4, -0.3], ['barrel', -15.6, 15, 0],
+      ['barrel', 18, 3, 0], ['crate', 17.6, -12, 0.6], ['barrel', 16.8, -12.8, 0], ['barrel', -20, -14, 0], ['crate', 2, 18, 0.2], ['barrel', 2.9, 18.6, 0]]) map.hazardIfClear(k, x, z, yaw);
   },
 };

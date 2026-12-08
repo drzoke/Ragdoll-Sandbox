@@ -417,7 +417,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record() };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record(), hz: g.hazards?.record() };
   }
 
   // ================================================================== joining
@@ -506,6 +506,7 @@ export class Net {
     for (const rec of m.vehicles || []) this.addVehicle(rec);
     const glass = g.getMap().glass;
     if (glass) { const a = glass.audio; glass.audio = null; for (const i of m.glass || []) { const p = glass.panes[i]; if (p) glass.breakPane(p, null, 0.5); } glass.audio = a; }
+    g.hazards?.apply(m.hz);
   }
 
   /** Host: send friends the whole world again (a saved scene was loaded). */
@@ -1330,6 +1331,7 @@ export class Net {
         break;
       }
       case 'glassFix': g.getMap().glass?.repair(); break;
+      case 'hz': g.hazards?.remote(e); break;
       case 'snd': this.playAt(e.n, new THREE.Vector3(...e.p)); break;
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
