@@ -46,6 +46,7 @@ import { PlayerVitals } from './player/vitals.js';
 import { benchmark, LEVEL_NAMES, savePerfCap } from './core/bench.js';
 import { Net } from './net/net.js';
 import { Chat } from './ui/chat.js';
+import { Pings } from './ui/pings.js';
 import { Vehicles } from './vehicle/vehicles.js';
 import { Saves } from './ui/saves.js';
 import { AutoGun } from './weapon/autogun.js';
@@ -142,6 +143,7 @@ const net = new Net({
   hurtMe: (dmg, opts) => { if (playing && !titleMode) vitals.hurt(dmg, opts); },
   onLeft: () => { shownTimeScale = world.timeScale; hud.setTimeScale(world.timeScale); applySky(2); },
   onChat: (m) => chat.add(m.n, m.c, m.s),
+  onPing: (m) => pings.show({ ...m, me: m.id === net.me?.id }),
   onSystem: (text) => chat.system(text),
   onVs: (e) => undead.onVs(e),
   onVsMe: (m) => undead.onMine(m),
@@ -370,6 +372,16 @@ const inventory = new Inventory({ toolbox, tools, vitals, net, settings, audio, 
 explosives.onBlast = (c, owner) => { hazards.blast(c); if (undead.active) { undead.boss?.onBlast(c, owner); gadgets.blast(c); } };
 gadgets.extraFoes = () => (undead.boss?.targetable ? [undead.boss.foe] : null);
 gadgets.onBlow = (p) => net.emit({ t: 'boom', id: -1, p: [p.x, p.y, p.z] });
+// co-op pings (middle click) and radio callouts (Y, then 1-6)
+const pings = new Pings({ camera, audio, chat, map, ballistics, player, getName: () => 'You' });
+pings.send = (m) => { if (net.active) net.sendPing(m); else pings.show({ ...m, n: 'You', c: '#ffd166', me: true }); };
+pings.extra = () => {
+  if (!undead.active) return [];
+  const out = [{ meshes: [undead.merchant.root], label: 'Merchant' }];
+  if (undead.power?.root?.visible) out.push({ meshes: [undead.power.root], label: 'Power Machine' });
+  for (const v of undead.views.values()) out.push({ meshes: [v.model.root], label: 'Supply crate' });
+  return out;
+};
 /** Out of VS Undead, back to a sandbox map. */
 function leaveUndead() {
   if (!undead.active) return;
@@ -1021,6 +1033,7 @@ function frame() {
   vehicles.update(dt, input, playing && !toolboxOpen && !touch.portrait && !vitals.dead);
   if (vehicles.driving) vehicles.updateCamera(dt);
   else if (vehicles.collidePlayer()) player.updateCamera(0, 0);
+  pings.update(dt, input, playing && !toolboxOpen && !chat.isOpen && !cine && !titleMode, (id) => net.players.get(id)?.avatar?.root.position);   // before the toolbox: 1-6 pick a callout while the list is open
   toolbox.update(dt, input, playing && (!vitals.dead || vitals.downed) && !vehicles.driving && !cine, wdt); // tools aim before the physics step
   net.update(dt);                          // multiplayer: other players, and a friend's copy of the host's world
   if (net.guest) ragdolls.updateReplica(wdt);

@@ -315,6 +315,7 @@ export class Toolbox {
     const vs = document.body.classList.contains('vs');
     const rows = [...t.controls.filter(([k]) => k), [this.bar.length > 1 ? `1–${this.bar.length} or Q` : '1–9 or Q', 'Switch item'], ['Tab', 'Toolbox (equip items)'], ['I', 'Inventory'],
       ...(vs ? [['E', 'Open a supply crate, trade with the merchant'], ['G', 'Ready for the next wave']] : [['B', 'Spawn menu'], ['Z', 'Slow down time'], ['V', 'Speed up time']]),
+      ['Middle click', 'Ping what you look at (friends see it)'], ['Y', 'Radio callouts (then 1–6)'],
       ['X', 'X-ray (again: 3D / Flat, again: close)'], ['H', 'Hide this list']];
     const key = t.name + JSON.stringify(rows);
     if (key === this.controlsKey) return;
