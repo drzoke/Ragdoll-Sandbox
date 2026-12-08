@@ -395,6 +395,14 @@ export class Ballistics {
       return null;
     }
     if (ud.button) { ud.button.press(); this.sound('concrete'); return null; }
+    if (ud.wood) {
+      // a barricade: splinters (or a puff of sand) and the bullet stops in it
+      const n = hit.face ? hit.face.normal.clone().transformDirection(obj.matrixWorld) : dir.clone().negate();
+      this.gore.dust(hit.point, n, b.pellet ? 2 : 6);
+      this.sound(ud.surface === 'wood' ? 'wood' : 'concrete');
+      ud.onShot?.(b, hit);
+      return null;
+    }
     if (ud.vehicle || ud.metal) {
       // a car (or a crate, a mine): sparks and a clang
       const n = hit.face ? hit.face.normal.clone().transformDirection(obj.matrixWorld) : dir.clone().negate();

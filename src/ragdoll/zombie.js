@@ -37,6 +37,7 @@ export class ZombieBrain extends Brain {
     this.screamer = false;
     this.screamT = 0;              // > 0: standing still, shrieking
     this.stun = 0;                 // > 0: blinded by a flashbang (stands there pawing at its face)
+    this.slowT = 0;                // > 0: limping off a spike trap
   }
 
   hear(pos, radius, amount) {
@@ -105,6 +106,7 @@ export class ZombieBrain extends Brain {
       if (this.rage > 0) this.rage -= dt;
       if (this.screamT > 0) this.screamT -= dt;
       if (this.stun > 0) this.stun -= dt;
+      if (this.slowT > 0) this.slowT -= dt;      // feet torn up by a spike trap
       this.groanT -= dt;
       if (this.groanT <= 0) { this.groanT = this.prey ? rand(2.5, 5) : rand(5, 11); this.growl(false); }
     }
@@ -143,7 +145,7 @@ export class ZombieBrain extends Brain {
       this.target = this.goal; this.idleTimer = 0.5;
       if (Math.hypot(this.goal.x - pp.x, this.goal.z - pp.z) < 1) this.noise = null;
     } else if (this.target === this.goal) this.target = null;
-    this.speedMul = chasing ? this.chaseMul * (this.rage > 0 ? 1.45 : 1) : this.noise ? 0.9 : 0.6;
+    this.speedMul = (chasing ? this.chaseMul * (this.rage > 0 ? 1.45 : 1) : this.noise ? 0.9 : 0.6) * (this.slowT > 0 ? 0.45 : 1);
     const screaming = this.screamT > 0, stunned = this.stun > 0;
     if (stunned) { this.screamT = 0; this.speedMul = 0.25; this.goal.set(pp.x + Math.sin(this.time * 0.7 + this.seed) * 0.6, 0, pp.z + Math.cos(this.time * 0.9) * 0.6); this.target = this.goal; this.attackT = -1; }
     else if (screaming) { this.speedMul = 0.01; this.goal.copy(pp); this.target = this.goal; }

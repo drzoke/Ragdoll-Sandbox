@@ -242,11 +242,13 @@ const rifle = new AutoGun('rifle', autoOpts), smg = new AutoGun('smg', autoOpts)
 let undead = null;     // VS Undead (made further down)
 const gadgets = new Gadgets({ scene, map, ragdolls, audio });
 gadgets.explosives = explosives; gadgets.ballistics = ballistics;
-const placeOpts = { mainCamera: camera, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
+gadgets.physics = physics; gadgets.gore = gore; gadgets.ear = () => player.pos;
+const placeOpts = { mainCamera: camera, mainScene: scene, gadgets, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
 const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('sentry', placeOpts);
+const boardsTool = new PlaceTool('boards', placeOpts), sandbagTool = new PlaceTool('sandbags', placeOpts), spikeTool = new PlaceTool('spikes', placeOpts);
 const minigun = new Minigun(autoOpts), bow = new Bow(autoOpts), snowball = new SnowballTool(autoOpts);
 const editor = new MapEditor({ ...autoOpts, layer: build, hud });
-for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
+for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
 trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); trackMaterials(ZOMBIE_SKIN, { grime: false }); trackMaterials(ZOMBIE_JOINT, { grime: false });
@@ -260,7 +262,7 @@ for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false 
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball, editor];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -341,6 +343,8 @@ undead = new UndeadMode({
   titleMode: () => titleMode,
 });
 gadgets.onRemove = () => { undead.dirty = true; };
+gadgets.onChange = () => { undead.dirty = true; };
+gadgets.onFx = (snd, p, big) => net.emit({ t: 'vs', fx: 'gx', s: snd, p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], b: big ? 1 : 0 });
 sky.isHost = () => !net.guest;
 sky.onBolt = (b) => net.emit({ t: 'sky', bolt: b });
 undead.sky = sky;
@@ -353,7 +357,7 @@ undead.onFriendEnter = () => loading.after({ sub: 'Entering the Dead Field' });
 undead.onFriendLeave = () => loading.after({ sub: 'Back to the sandbox' });
 // ---- the inventory (I): your figure with its armour, ammo, points and items ----
 const inventory = new Inventory({ toolbox, tools, vitals, net, settings, audio, setOverlay: (open) => onToolboxChange(open), get undead() { return undead; } });
-explosives.onBlast = (c, owner) => { if (undead.active) undead.boss?.onBlast(c, owner); };
+explosives.onBlast = (c, owner) => { if (undead.active) { undead.boss?.onBlast(c, owner); gadgets.blast(c); } };
 gadgets.extraFoes = () => (undead.boss?.targetable ? [undead.boss.foe] : null);
 gadgets.onBlow = (p) => net.emit({ t: 'boom', id: -1, p: [p.x, p.y, p.z] });
 /** Out of VS Undead, back to a sandbox map. */
@@ -1084,4 +1088,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

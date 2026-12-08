@@ -3,12 +3,12 @@
 
 export const AMMO_NAMES = {
   pistol: '.45 rounds', rifle: '5.56 rounds', shells: '12 gauge shells', sniper: '7.62 rounds', ball: 'musket balls',
-  grenade: 'grenades', molotov: 'molotovs', flash: 'flashbangs', sticky: 'sticky bombs', mine: 'mines', turret: 'sentry guns', arrow: 'arrows', snow: 'snowballs',
+  grenade: 'grenades', molotov: 'molotovs', flash: 'flashbangs', sticky: 'sticky bombs', mine: 'mines', turret: 'sentry guns', boards: 'barricades', sandbags: 'sandbag walls', spikes: 'spike traps', arrow: 'arrows', snow: 'snowballs',
 };
 
 export const AMMO = {
   finite: false,
-  pools: { pistol: 0, rifle: 0, shells: 0, sniper: 0, ball: 0, grenade: 0, molotov: 0, flash: 0, sticky: 0, mine: 0, turret: 0, arrow: 0, snow: 0 },
+  pools: { pistol: 0, rifle: 0, shells: 0, sniper: 0, ball: 0, grenade: 0, molotov: 0, flash: 0, sticky: 0, mine: 0, turret: 0, boards: 0, sandbags: 0, spikes: 0, arrow: 0, snow: 0 },
   onChange: null,
   has(type, n = 1) { return !this.finite || (this.pools[type] || 0) >= n; },
   /** Take up to n; returns how many you got. */

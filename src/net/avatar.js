@@ -19,7 +19,7 @@ export const PLAYER_COLORS = ['#3d8bfd', '#ff8a2a', '#2fbf71', '#c35cf5', '#f2c1
 const HOLD = {
   'Fists': 'fists', 'M1911': 'pistol', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket',
   'Grenade': 'grenade', 'Molotov': 'grenade', 'Flashbang': 'grenade', 'Sticky Bomb': 'grenade', 'Grab': 'gadget', 'Machete': 'machete', 'Medkit': 'medkit', 'Defibrillator': 'defib',
-  'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'shotgun', 'Proximity Mine': 'grenade', 'Sentry Gun': 'medkit',
+  'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'shotgun', 'Proximity Mine': 'grenade', 'Sentry Gun': 'medkit', 'Barricade': 'medkit', 'Sandbags': 'medkit', 'Spike Trap': 'medkit',
   'Chainsaw': 'chainsaw', 'Minigun': 'minigun', 'Bow': 'bow', 'Snowball': 'snowball',
 };
 

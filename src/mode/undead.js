@@ -57,8 +57,12 @@ export const SHOP = [
   { id: 'g_sticky', cat: 'gear', name: 'Sticky bombs ×2', desc: 'Sticks to whatever it hits, a zombie included, and goes off 3 seconds later.', cost: 350, tool: 'Sticky Bomb', ammo: ['sticky', 2], stack: true },
   { id: 'g_mine', cat: 'gear', name: 'Proximity mines ×2', desc: 'Put one down; it goes off when a zombie steps near.', cost: 300, tool: 'Proximity Mine', ammo: ['mine', 2], stack: true },
   { id: 'g_snow', cat: 'gear', name: 'Snowballs ×10', desc: 'No damage, but a good one knocks a zombie over.', cost: 40, tool: 'Snowball', ammo: ['snow', 10], stack: true },
+  { id: 'g_boards', cat: 'gear', name: 'Wooden barricade', desc: 'A 2.4 m wall of boards. Zombies have to claw it down to get through. Fire eats it.', cost: 350, tool: 'Barricade', ammo: ['boards', 1], stack: true },
+  { id: 'g_sandbags', cat: 'gear', name: 'Sandbag wall', desc: 'Waist high and tougher than boards: they pile up behind it while you shoot over.', cost: 500, tool: 'Sandbags', ammo: ['sandbags', 1], stack: true },
+  { id: 'g_spikes', cat: 'gear', name: 'Spike trap', desc: 'A plank full of nails. Tears up the feet of every zombie that walks over it, slows them and trips some. 30 steps.', cost: 250, tool: 'Spike Trap', ammo: ['spikes', 1], stack: true },
   { id: 'g_sentry', cat: 'gear', name: 'Sentry gun', desc: 'Set it up and it shoots every zombie it can see (180 rounds).', cost: 1200, tool: 'Sentry Gun', ammo: ['turret', 1], stack: true },
 ];
+const GADGET_KINDS = ['mine', 'sentry', 'boards', 'sandbags', 'spikes'];
 const SHOP_BY_ID = Object.fromEntries(SHOP.map((s) => [s.id, s]));
 for (const p of PERKS) { const it = { ...p, cat: 'perks', perk: p.id }; SHOP.push(it); SHOP_BY_ID[p.id] = it; }
 const CATS = [['ammo', 'Ammo'], ['weapons', 'Weapons'], ['heal', 'Healing'], ['gear', 'Gear'], ['perks', 'Perks']];
@@ -836,7 +840,11 @@ export class UndeadMode {
     const gd = s.gd || [];
     const have = new Set(gd.map((g) => g.id));
     for (const g of [...G.gadgets.list]) if (!have.has(g.id)) G.gadgets.remove(g);
-    for (const r of gd) if (!G.gadgets.byId(r.id)) G.gadgets.place(r.k, new THREE.Vector3(...r.p), r.y, { id: r.id, owner: r.o, ammo: r.a });
+    for (const r of gd) {
+      const g = G.gadgets.byId(r.id);
+      if (g) G.gadgets.sync(g, r);
+      else G.gadgets.place(r.k, new THREE.Vector3(...r.p), r.y, { id: r.id, owner: r.o, ammo: r.a, hp: r.h });
+    }
     if (s.ph !== this.phase) this.setPhase(s.ph);
     this.updatePowerPresence();
   }
@@ -852,6 +860,7 @@ export class UndeadMode {
     else if (e.fx === 'acid' && this.active) this.acid?.burst(e.p[0], e.p[1]);
     else if (e.fx === 'scream' && this.active) this.screamFx(e.p);
     else if (e.fx === 'power' && this.active) this.powerFx(e.id);
+    else if (e.fx === 'gx' && this.active) this.G.gadgets.remoteFx(e.s, e.p, e.b);
   }
 
   /** The host's message to us alone. */
@@ -888,7 +897,7 @@ export class UndeadMode {
     else if (d.ready) { if (this.phase === 'break') { this.ready.add(p.id); this.dirty = true; } }
     else if (d.place) {
       const v = new THREE.Vector3(...d.place.p);
-      if (d.place.k === 'mine' || d.place.k === 'sentry') this.G.gadgets.place(d.place.k, v, d.place.y, { owner: p.id });
+      if (GADGET_KINDS.includes(d.place.k)) this.G.gadgets.place(d.place.k, v, d.place.y, { owner: p.id });
       this.dirty = true;
     }
   }
@@ -1358,7 +1367,7 @@ export class UndeadMode {
   // ---------------------------------------------------------------- gadgets
   /** A mine or a sentry gun put down by you. */
   placeGadget(kind, pos, yaw) {
-    const k = kind === 'mine' ? 'mine' : 'sentry';
+    const k = GADGET_KINDS.includes(kind) ? kind : 'sentry';
     if (this.host) { this.G.gadgets.place(k, pos, yaw, { owner: 0 }); this.dirty = true; }
     else this.G.net.vsRequest({ place: { k, p: [pos.x, pos.y, pos.z], y: yaw } });
   }

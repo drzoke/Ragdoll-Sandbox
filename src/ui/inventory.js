@@ -13,7 +13,7 @@ import { addHat } from '../world/xmas.js';
 const W = 300, H = 380;
 const AMMO_ROWS = [
   ['pistol', '.45 ACP', 'M1911, SMG'], ['shells', '12 gauge', 'Shotguns'], ['rifle', '5.56 mm', 'Assault rifle'],
-  ['sniper', '7.62 mm', 'M24'], ['ball', 'Musket balls', 'Flintlock'], ['grenade', 'Grenades', ''], ['molotov', 'Molotovs', ''], ['flash', 'Flashbangs', ''], ['sticky', 'Sticky bombs', ''], ['mine', 'Mines', ''], ['turret', 'Sentry guns', ''],
+  ['sniper', '7.62 mm', 'M24'], ['ball', 'Musket balls', 'Flintlock'], ['grenade', 'Grenades', ''], ['molotov', 'Molotovs', ''], ['flash', 'Flashbangs', ''], ['sticky', 'Sticky bombs', ''], ['mine', 'Mines', ''], ['turret', 'Sentry guns', ''], ['boards', 'Barricades', ''], ['sandbags', 'Sandbag walls', ''], ['spikes', 'Spike traps', ''],
 ];
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -210,7 +210,7 @@ export class Inventory {
 
   /** The number in a slot's corner: loaded + spare for guns, how many for throwables. */
   countFor(tool) {
-    const pool = { Grenade: 'grenade', Molotov: 'molotov', Flashbang: 'flash', 'Sticky Bomb': 'sticky', 'Proximity Mine': 'mine', 'Sentry Gun': 'turret' }[tool.name];
+    const pool = { Grenade: 'grenade', Molotov: 'molotov', Flashbang: 'flash', 'Sticky Bomb': 'sticky', 'Proximity Mine': 'mine', 'Sentry Gun': 'turret', Barricade: 'boards', Sandbags: 'sandbags', 'Spike Trap': 'spikes' }[tool.name];
     if (pool) return AMMO.finite ? AMMO.count(pool) : '';
     if (typeof tool.mag === 'number') return tool.mag + (tool.chambered ? 1 : 0);
     return '';
