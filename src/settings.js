@@ -33,6 +33,7 @@ const DEFAULTS = {
   spawnOutfit: 'none',     // outfit preset id, 'random' or 'custom' (see ragdoll/outfits.js)
   spawnCustom: null,       // the custom outfit's colours and hat
   map: 'range',            // 'range' | 'tower'
+  vsMap: 'cemetery',       // VS Undead: 'cemetery' (the Dead Field) | 'highway' (Last Stop)
   christmas: true,         // snow, Santa hats and a Christmas tree on every map
   skyTime: 'day',          // 'dawn' | 'day' | 'dusk' | 'night' | 'cycle' (Maps menu)
   skyWeather: 'clear',     // 'clear' | 'rain' | 'storm' | 'fog' | 'snow'

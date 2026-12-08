@@ -89,6 +89,7 @@ function treeGeometry(h, rad, out = null) {
 
 export const CEMETERY = {
   id: 'cemetery',
+  vs: true,                     // a VS Undead map
   name: 'Dead Field',
   desc: 'An abandoned cemetery field at night, in thick fog.',
   hidden: true,                 // VS Undead only: not in the Maps list

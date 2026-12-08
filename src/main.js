@@ -382,11 +382,13 @@ pings.extra = () => {
   for (const v of undead.views.values()) out.push({ meshes: [v.model.root], label: 'Supply crate' });
   return out;
 };
+/** The VS Undead map picked in the Maps menu. */
+const vsMapId = () => (MAP_BY_ID[settings.get('vsMap')]?.vs ? settings.get('vsMap') : 'cemetery');
 /** Out of VS Undead, back to a sandbox map. */
 function leaveUndead() {
   if (!undead.active) return;
   undead.stop();
-  if (!net.guest && map.def?.id === 'cemetery') loadMap(MAP_BY_ID[settings.get('map')] && !MAP_BY_ID[settings.get('map')].hidden ? settings.get('map') : MAPS[0].id);
+  if (!net.guest && map.def?.vs) loadMap(MAP_BY_ID[settings.get('map')] && !MAP_BY_ID[settings.get('map')].hidden ? settings.get('map') : MAPS[0].id);
 }
 document.getElementById('vs-play').addEventListener('click', () => {
   audio.unlock();
@@ -395,7 +397,8 @@ document.getElementById('vs-play').addEventListener('click', () => {
   vehicles.exit(true);
   closePanel();
   document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
-  loading.run({ sub: 'Entering the Dead Field' }, () => undead.start(), ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  const vsId = vsMapId();
+  loading.run({ sub: `Entering ${MAP_BY_ID[vsId].name === 'Dead Field' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
 });
 
 // ------------------------------------------------------------------ menu / pointer lock

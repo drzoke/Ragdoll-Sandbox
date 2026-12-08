@@ -78,7 +78,7 @@ const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow
 // points: a zombie is worth at most 50 (two hits and a headshot kill)
 const HIT_PTS = 5, HIT_PTS_MAX = 10, KILL_HEAD = 40, KILL_BODY = 20;
 const PREP = 12, BREAK = 45, CRATE_FALL = 3.2, CRATE_LIFE = 110;
-const POWER_SPOT = [-7.5, 0, 0.5], POWER_EVERY = 10;
+const POWER_SPOT = [-7.5, 0, 0.5], POWER_EVERY = 10;      // (a map can put it elsewhere: def.powerSpot / powerYaw)
 // the night goes on wave by wave: dusk at wave 1, midnight around wave 6, dawn at wave 14
 const NIGHT_START = 20.4, HOURS_PER_WAVE = 0.75;
 const ELITE_NOTE = { 4: 'Crawlers are coming: watch the grass', 5: 'Screamers rile up the others: shoot them first', 7: 'Riot shields stop bullets from the front: go around them or blow them up' };
@@ -193,13 +193,13 @@ export class UndeadMode {
   }
 
   // ================================================================ start / stop
-  /** Host (or alone): a new game on the Dead Field. */
-  start() {
+  /** Host (or alone): a new game on the VS map picked in the menu (the Dead Field or Last Stop). */
+  start(mapId = null) {
     const G = this.G;
     if (G.net.guest) return;
     this.fromHost = false;
     if (!this.active) this.enter();
-    G.loadMap('cemetery');
+    G.loadMap(mapId || G.vsMap?.() || 'cemetery');
     this.gid++; this.seenGid = this.gid;
     this.resetLoadout();
     this.wave = 0; this.timer = PREP; this.left = 0; this.toSpawn = 0;
@@ -800,8 +800,13 @@ export class UndeadMode {
     const people = this.peoplePos();
     if (!people.length) return;
     const near = people[Math.floor(Math.random() * people.length)];
-    const a = Math.random() * Math.PI * 2, d = rand(7, 16);
-    const x = clamp(near.x + Math.cos(a) * d, b.minX + 3, b.maxX - 3), z = clamp(near.z + Math.sin(a) * d, b.minZ + 3, b.maxZ - 3);
+    // somewhere open on the ground (not on a roof or inside a wall)
+    let x = 0, z = 0;
+    for (let i = 0; i < 20; i++) {
+      const a = Math.random() * Math.PI * 2, d = rand(7, 16);
+      x = clamp(near.x + Math.cos(a) * d, b.minX + 3, b.maxX - 3); z = clamp(near.z + Math.sin(a) * d, b.minZ + 3, b.maxZ - 3);
+      if (!this.blocked(x, z, 1.2) && G.map.groundAt(x, z, 50) < 0.3) break;
+    }
     this.crates.push({ id: this.crateId++, x, z, y: 30, landed: false, t: 0, yaw: rand(0, Math.PI) });
     for (const id of this.players()) this.sendPop(id, 'Supply drop incoming', 'info');
     this.dirty = true;
@@ -1071,7 +1076,7 @@ export class UndeadMode {
     if (!spot) return;
     const here = this.phase === 'break';
     // he walks in from the fog pushing his cart, and back out when the next wave starts
-    const from = new THREE.Vector3(-30, 0, -26), to = new THREE.Vector3(...spot.pos);
+    const from = new THREE.Vector3(...(this.G.map.def?.merchantFrom || [-30, 0, -26])), to = new THREE.Vector3(...spot.pos);
     const prev = this.mState;
     if (here && (prev === 'away' || prev === 'leaving')) { this.mState = 'arriving'; this.mT = prev === 'leaving' ? 1 - Math.min(1, this.mT) : 0; m.root.visible = cart.root.visible = true; }
     if (!here && (prev === 'arriving' || prev === 'here')) { this.mState = 'leaving'; this.mT = prev === 'arriving' ? 1 - Math.min(1, this.mT) : 0; this.closeShop(); this.removeMerchantInteract(); }
@@ -1292,6 +1297,9 @@ export class UndeadMode {
     this.powerOn = want;
     const G = this.G, P = this.power;
     if (want) {
+      const d = G.map.def || {};
+      P.root.position.set(...(d.powerSpot || POWER_SPOT));
+      P.root.rotation.y = d.powerYaw ?? Math.PI / 2;
       P.root.visible = true;
       this.powerFlash = 1; this.powerT = 0;
       G.audio.play('thunder', 1);
@@ -1393,7 +1401,7 @@ export class UndeadMode {
   /** The map was loaded again (by the host's game): the crates and gadgets went with it. */
   onMapLoaded(id) {
     if (!this.active) return;
-    if (id !== 'cemetery') { if (this.host) this.stop(); else this.onFriendLeave?.(); return; }
+    if (!this.G.map.def?.vs) { if (this.host) this.stop(); else this.onFriendLeave?.(); return; }
     for (const v of this.views.values()) this.dropView(v);
     this.views.clear();
     this.mInteract = null;

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import { Brain } from './brain.js';
 import { clamp, rand, noise1 } from '../core/util.js';
+import { WORLD } from '../world/world.js';
 
 const SIGHT = 30;          // how far a zombie notices prey (m)
 const FLOOR = 2.4;         // prey must be on the same floor (height difference, m)
 const REACH = 0.95;        // attack range, pelvis to prey (m)
+const ROUTE_FLOOR = 6;     // on a map with a way up (def.route: stairs) they go after prey up on a roof too
+const HIT_HEIGHT = 1.7;    // and only hit what is about level with them
 const BITE_PARTS = ['upperArmL', 'upperArmR', 'lowerArmL', 'lowerArmR', 'chest', 'chest', 'head', 'abdomen'];
 const SCREAM_T = 1.8;     // how long a screamer's shriek lasts (s)
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -64,20 +67,28 @@ export class ZombieBrain extends Brain {
   /** Nearest living, non-zombie person on the same floor within sight. */
   findPrey() {
     const env = this.env, pp = this.r.bodyPos('pelvis', _v);
+    const floor = WORLD.map?.def?.route ? ROUTE_FLOOR : FLOOR;
     let best = null, bestD = this.sight || SIGHT;
     // you, and in multiplayer every other player too
     for (const P of env?.players || (env?.player ? [env.player] : [])) {
       if (P.alive === false) continue;
       const d = Math.hypot(P.pos.x - pp.x, P.pos.z - pp.z);
-      if (Math.abs(P.pos.y - this.gy) < FLOOR && d < bestD * 1.25) { best = P; bestD = d / 1.25; }
+      if (Math.abs(P.pos.y - this.gy) < floor && d < bestD * 1.25) { best = P; bestD = d / 1.25; }
     }
     for (const o of env?.list || []) {
       if (o === this.r || o.zombie || o.hidden || o.removed || !o.health.alive) continue;
       const op = o.parts.pelvis.body.position;
       const d = Math.hypot(op.x - pp.x, op.z - pp.z);
-      if (d < bestD && Math.abs(o.brain.gy - this.gy) < FLOOR) { best = o; bestD = d; }
+      if (d < bestD && Math.abs(o.brain.gy - this.gy) < floor) { best = o; bestD = d; }
     }
     return best;
+  }
+
+  /** The height of the prey's feet (players: their position; ragdolls: the floor under them). */
+  preyFeet() {
+    const p = this.prey;
+    if (!p || p.isPlayer) return this.preyPos.y;
+    return p.brain?.gy ?? this.preyPos.y - 0.9;
   }
 
   /** Where the prey is now (its feet / pelvis). False if it is gone. */
@@ -138,6 +149,11 @@ export class ZombieBrain extends Brain {
       // stop just short of the prey (bodies would only shove each other)
       const k = dist > 0.6 ? (dist - 0.55) / dist : 0;
       this.goal.set(pp.x + dx * k, 0, pp.z + dz * k);
+      // prey up on a roof (or down below it): the map knows the way (the stairs)
+      const feet = this.preyFeet();
+      const way = WORLD.map?.def?.route?.(pp.x, this.gy, pp.z, this.preyPos.x, feet, this.preyPos.z);
+      if (way) { this.goal.set(way.x, 0, way.z); dist = 99; }
+      else if (Math.abs(feet - this.gy) > HIT_HEIGHT) dist = 99;      // right under them: can't reach
       this.target = this.goal; this.idleTimer = 0.5;
       chasing = true;
     } else if (this.noise) {
@@ -214,7 +230,7 @@ export class ZombieBrain extends Brain {
     if (!this.prey || !this.updatePreyPos()) return;
     const pp = r.bodyPos(this.state === 'crawl' ? 'chest' : 'pelvis', new THREE.Vector3());
     const dist = Math.hypot(this.preyPos.x - pp.x, this.preyPos.z - pp.z);
-    if (dist > REACH + 0.25) { env?.gore?.audio?.play('whoosh', 0.6); return; }
+    if (dist > REACH + 0.25 || Math.abs(this.preyFeet() - this.gy) > HIT_HEIGHT + 0.3) { env?.gore?.audio?.play('whoosh', 0.6); return; }
     if (this.prey.isPlayer) {
       env?.hurtPlayer?.(rand(8, 13) * (this.dmgMul || 1), { kind: 'zombie', from: pp.clone(), who: this.prey });
       return;
@@ -274,7 +290,9 @@ export class ZombieBrain extends Brain {
     // crawl towards the prey (the base crawl heads along lastHitDir)
     if (this.prey) {
       const cp = this.r.bodyPos('chest', _v2);
-      this.lastHitDir.set(this.preyPos.x - cp.x, 0, this.preyPos.z - cp.z).normalize();
+      const way = WORLD.map?.def?.route?.(cp.x, this.gy, cp.z, this.preyPos.x, this.preyFeet(), this.preyPos.z);
+      if (way) { this.lastHitDir.set(way.x - cp.x, 0, way.z - cp.z).normalize(); }
+      else this.lastHitDir.set(this.preyPos.x - cp.x, 0, this.preyPos.z - cp.z).normalize();
       const d = Math.hypot(this.preyPos.x - cp.x, this.preyPos.z - cp.z);
       if (d < (this.crawler ? 1.05 : 0.9) && this.attackCd <= 0) { this.attackCd = rand(1, 1.6) * (this.crawler ? 0.8 : 1); this.strike(); }
     } else if (this.noise) this.lastHitDir.set(this.noise.pos.x - this.r.bodyPos('chest', _v2).x, 0, this.noise.pos.z - _v2.z).normalize();
