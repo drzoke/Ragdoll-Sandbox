@@ -29,6 +29,8 @@ import { Defibrillator } from './weapon/defib.js';
 import { SpawnMenu } from './ui/spawnmenu.js';
 import { FloorPicker } from './ui/floorpicker.js';
 import { TitleScene } from './ui/title.js';
+import { Camp } from './ui/camp.js';
+import { PLAYER_COLORS } from './net/avatar.js';
 import { GrenadeTool } from './weapon/grenade.js';
 import { Explosives } from './weapon/explosives.js';
 import { ThrowArc } from './weapon/trajectory.js';
@@ -144,6 +146,7 @@ const net = new Net({
   onLeft: () => { shownTimeScale = world.timeScale; hud.setTimeScale(world.timeScale); applySky(2); },
   onChat: (m) => chat.add(m.n, m.c, m.s),
   onPing: (m) => pings.show({ ...m, me: m.id === net.me?.id }),
+  onLobby: (p, m) => onLobbyMsg(p, m),
   onSystem: (text) => chat.system(text),
   onVs: (e) => undead.onVs(e),
   onVsMe: (m) => undead.onMine(m),
@@ -390,17 +393,106 @@ function leaveUndead() {
   undead.stop();
   if (!net.guest && map.def?.vs) loadMap(MAP_BY_ID[settings.get('map')] && !MAP_BY_ID[settings.get('map')].hidden ? settings.get('map') : MAPS[0].id);
 }
-// The VS Undead menu: the title screen switches over to it (and back with Sandbox); its Play opens
-// the map cards, and picking one starts the game there.
+// The VS Undead menu: the title screen switches over to it (and back with Sandbox). Behind it a
+// campfire (ui/camp.js) with a ragdoll by it for everyone in the room. Alone, Play shows the map
+// cards and a card starts the game; in a room, Play opens the lobby (Multiplayer): everyone readies
+// up, the host picks the map and presses Start. Then the fire goes out and the game loads.
 let zmMenu = false;
+const camp = new Camp({ audio });
+const lobby = { ready: new Set(), map: null, live: false };     // live: a game was started from it
 function setZombieMenu(on) {
   zmMenu = on;
   menu.classList.toggle('zm', on && menu.classList.contains('title'));
   closePanel();
+  if (on) { camp.relight(); renderLobby(); }
+  lobbyShare();
+}
+const inRoom = () => net.active && !net.joining;
+const lobbyMap = () => (MAP_BY_ID[lobby.map]?.vs ? lobby.map : vsMapId());
+function lobbyPeople() {
+  if (!inRoom()) return [{ id: 0, name: mpName(), color: PLAYER_COLORS[0], ready: null }];
+  return [{ ...net.me }, ...net.players.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, name: p.name, color: p.color, ready: lobby.live ? null : lobby.ready.has(p.id), host: p.id === 1, me: p.id === net.me?.id }));
+}
+/** Host: who is ready, which map, and whether the VS Undead menu is up (friends switch to it too). */
+function lobbyShare() {
+  if (!net.host) return;
+  for (const id of [...lobby.ready]) if (id !== net.me.id && !net.players.has(id)) lobby.ready.delete(id);
+  net.lobbySend({ s: { r: [...lobby.ready], m: lobbyMap(), z: zmMenu && titleMode ? 1 : 0 } });
+}
+function onLobbyMsg(p, m) {
+  if (p) {                                         // host: a friend readied up (or not)
+    if (m.r) lobby.ready.add(p.id); else lobby.ready.delete(p.id);
+    lobbyShare(); renderLobby();
+    return;
+  }
+  if (m.s) {                                       // friend: the host's lobby
+    lobby.ready = new Set(m.s.r || []); lobby.map = m.s.m;
+    if (m.s.z && titleMode && !zmMenu) setZombieMenu(true);
+    renderLobby();
+  }
+  if (m.go) {                                      // friend: the host started: the fire goes out
+    lobby.ready.clear(); lobby.live = true;
+    net.hostLink?.grace?.(45000);                  // the host's game goes quiet while it builds the map
+    if (titleMode && zmMenu) { closePanel(); menu.classList.add('zm-out'); camp.douse(() => menu.classList.remove('zm-out')); }
+    renderLobby();
+  }
+}
+/** Start VS Undead on a map: lock the mouse (inside the click), the fire goes out, then it loads. */
+function startVs(vsId) {
+  settings.set('vsMap', vsId);
+  vehicles.exit(true);
+  closePanel();
+  lobby.ready.clear(); lobby.live = true;
+  document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
+  const load = () => loading.run({ sub: `Entering ${vsId === 'cemetery' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  if (zmMenu) camp.douse(load); else load();
 }
 document.getElementById('vs-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); setZombieMenu(true); });
 document.getElementById('zm-back').addEventListener('click', () => { audio.unlock(); audio.play('click'); setZombieMenu(false); });
-document.getElementById('zm-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); openPanel('vsmaps'); });
+document.getElementById('zm-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); openPanel(inRoom() ? 'mp' : 'vsmaps'); });
+document.getElementById('zm-join').addEventListener('click', () => { audio.unlock(); audio.play('click'); document.getElementById('play').click(); });
+// the lobby (the Multiplayer tab of the VS Undead menu, in a room)
+const lobbyEl = { maps: document.getElementById('lobby-maps'), list: document.getElementById('lobby-players'), ready: document.getElementById('lobby-ready'), start: document.getElementById('lobby-start'), note: document.getElementById('lobby-note') };
+function renderLobby() {
+  const people = lobbyPeople();
+  camp.setPeople(people);
+  document.querySelector('#zm-play em').textContent = inRoom() ? 'lobby' : 'pick a map';
+  if (!inRoom()) return;
+  const cur = lobbyMap(), host = net.host;
+  lobbyEl.maps.innerHTML = MAPS.filter((m) => m.vs).map((m) => `<button class="lobby-map${m.id === cur ? ' on' : ''}" data-lmap="${m.id}"${host ? '' : ' disabled'}><div class="art">${MAP_ART[m.id] || ''}</div><b>${m.name}</b></button>`).join('');
+  lobbyEl.list.innerHTML = people.map((p) => `<li><i style="background:${esc(p.color)}"></i>${esc(p.name)}${p.host ? ' <em>host</em>' : ''}${p.me ? ' <em>you</em>' : ''}<span class="${p.ready ? 'rdy' : 'nrdy'}">${p.ready ? '✔ Ready' : 'Not ready'}</span></li>`).join('');
+  const meReady = lobby.ready.has(net.me?.id);
+  lobbyEl.ready.textContent = meReady ? 'Not ready' : 'Ready up';
+  lobbyEl.ready.classList.toggle('on', meReady);
+  const waiting = people.filter((p) => !p.ready).length;
+  lobbyEl.start.classList.toggle('hidden', !host);
+  lobbyEl.start.disabled = waiting > 0 || undead.active;
+  lobbyEl.note.textContent = undead.active ? 'A game is on: join it from the menu.' : host
+    ? (waiting ? `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to ready up.` : 'Everyone is ready: press Start.')
+    : (waiting ? 'Ready up. The host picks the map and starts the game.' : 'Everyone is ready: waiting for the host to start.');
+}
+lobbyEl.ready.addEventListener('click', () => {
+  audio.unlock(); audio.play('click');
+  const id = net.me?.id, on = !lobby.ready.has(id);
+  if (on) lobby.ready.add(id); else lobby.ready.delete(id);
+  if (net.host) lobbyShare(); else net.lobbyReady(on);
+  renderLobby();
+});
+lobbyEl.maps.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lmap]');
+  if (!b || !net.host) return;
+  audio.unlock(); audio.play('click');
+  lobby.map = b.dataset.lmap; settings.set('vsMap', lobby.map);
+  lobbyShare(); renderLobby();
+});
+lobbyEl.start.addEventListener('click', () => {
+  audio.unlock();
+  if (!net.host || lobbyPeople().some((p) => !p.ready) || undead.active) { audio.play('deny'); return; }
+  audio.play('click');
+  const m = lobbyMap();
+  net.lobbySend({ go: 1, m });
+  startVs(m);
+});
 const VS_TAGS = {
   cemetery: ['Open field', 'Thick fog', 'Dead trees', 'Dry grass burns'],
   highway: ['Gas pumps blow up', 'A roof to hold', 'Store and diner', 'Dry grass burns'],
@@ -417,12 +509,7 @@ document.getElementById('vs-map-list').addEventListener('click', (e) => {
   audio.unlock();
   if (net.guest) { audio.play('deny'); hud.toast('Only the host can start VS Undead in this room'); return; }
   audio.play('click');
-  const vsId = b.dataset.vsmap;
-  settings.set('vsMap', vsId);
-  vehicles.exit(true);
-  closePanel();
-  document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
-  loading.run({ sub: `Entering ${vsId === 'cemetery' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  startVs(b.dataset.vsmap);
 });
 
 // ------------------------------------------------------------------ menu / pointer lock
@@ -439,6 +526,7 @@ const playLabel = document.querySelector('#play span');
 function setMenuMode(mode) {
   menu.classList.toggle('title', mode === 'title');
   menu.classList.toggle('zm', mode === 'title' && zmMenu);
+  if (mode === 'title' && zmMenu) { lobby.live = false; camp.relight(); renderLobby(); }
   menu.classList.toggle('pause', mode === 'pause');
   document.body.classList.toggle('title', mode === 'title');
   playLabel.textContent = mode === 'title' ? 'Play' : 'Resume';
@@ -603,7 +691,7 @@ function renderMp() {
   mpEl.hud.classList.toggle('hidden', !on);
   if (on) mpEl.hud.textContent = `Room ${net.code} · ${net.playerCount} player${net.playerCount > 1 ? 's' : ''}${net.guest ? ` · ${net.ping.toFixed(0)} ms` : ''}`;
 }
-net.onChange = () => renderMp();
+net.onChange = () => { renderMp(); if (!net.active) lobby.ready.clear(); renderLobby(); lobbyShare(); };
 setInterval(() => { if (net.guest) renderMp(); }, 2000);   // the ping
 mpEl.name.addEventListener('change', () => settings.set('mpName', mpEl.name.value.trim().slice(0, 16)));
 mpEl.host.addEventListener('click', () => { audio.unlock(); audio.play('click'); net.hostRoom(mpName()); });
@@ -1060,6 +1148,11 @@ function frame() {
   const cine = !!undead.boss?.cine;         // VS Undead: the boss's entrance plays like a cutscene
   player.update(dt, input, playing && !toolboxOpen && !touch.portrait && (!vitals.dead || vitals.downed) && !cine);   // downed: you crawl
   if (titleMode) title.update(dt);         // cinematic camera on the title screen
+  const showCamp = camp.dousing || (titleMode && zmMenu);
+  if (showCamp) camp.update(); else camp.last = 0;
+  if (camp.dousing) input.clear();
+  document.body.classList.toggle('camp', camp.dousing);
+  menu.classList.toggle('zm-live', titleMode && zmMenu && undead.active);
   player.aiming = false;                   // the gun in your hands sets it again
   // vehicles: the one you drive, cars rolling to a stop, hitting people; then the chase camera
   vehicles.update(dt, input, playing && !toolboxOpen && !touch.portrait && !vitals.dead);
@@ -1109,7 +1202,8 @@ function frame() {
   net.flush();                      // multiplayer: send this frame's updates
   map.cull(camera);
   updateBatches(scene, camera);     // ragdoll parts and the marks on them, drawn instanced
-  if (titleMode || (vitals.dead && !vitals.downed) || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
+  if (showCamp) camp.render(renderer, camera.aspect);
+  else if (titleMode || (vitals.dead && !vitals.downed) || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
   else graphics.render(t.scene, t.camera);
   drawCalls = renderer.info.render.calls; renderer.info.reset();   // the whole frame's (shadows and view model included)
   if (thumbWanted) { const cb = thumbWanted; thumbWanted = null; cb(snapshotThumb()); }
@@ -1144,4 +1238,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, pings, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, pings, camp, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

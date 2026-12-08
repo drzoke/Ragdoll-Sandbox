@@ -284,7 +284,8 @@ export class Net {
     if (!p) return;
     if (m.t === 'req') for (const r of m.r) this.request(p, r);
     else if (m.t === 'chat') this.chatFrom(p, m.s);
-    else if (m.t === 'mark') this.pingFrom(p, m.d);     // ('ping' is the link's own latency check)
+    else if (m.t === 'mark') this.pingFrom(p, m.d);
+    else if (m.t === 'lobby') this.g.onLobby?.(p, m);     // ('ping' is the link's own latency check)
   }
 
   /** Host: something everyone should see (a toast and a line in the chat). */
@@ -315,6 +316,11 @@ export class Net {
   }
 
   /** A ping or a radio callout (see ui/pings.js). */
+  /** VS Undead lobby: a friend is ready (or not). */
+  lobbyReady(on) { if (this.guest) this.hostLink?.send({ t: 'lobby', r: on ? 1 : 0 }); }
+  /** Host: the lobby (who is ready, the map) or the go, to everyone. */
+  lobbySend(msg) { if (!this.host) return; for (const q of this.players.values()) if (q.ready) q.link.send({ t: 'lobby', ...msg }); }
+
   sendPing(d) {
     if (this.host) this.pingFrom(this.me, d);
     else if (this.guest) this.hostLink?.send({ t: 'mark', d });
@@ -477,6 +483,7 @@ export class Net {
     if (m.t === 'grabEnd') { this.g.grab.release(true); return; }
     if (m.t === 'chat') { this.g.onChat?.(m); return; }
     if (m.t === 'mark') { this.g.onPing?.(m); return; }
+    if (m.t === 'lobby') { this.g.onLobby?.(null, m); return; }
     if (m.t === 'vsme') { this.g.onVsMe?.(m); return; }
     if (m.t === 'bye') { this.leave('The host closed the room.'); }
   }
