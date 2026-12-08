@@ -52,6 +52,7 @@ import { AutoGun } from './weapon/autogun.js';
 import { AUTO_MATERIALS } from './weapon/modelAuto.js';
 import { Gadgets, PlaceTool, GADGET_MATERIALS } from './mode/gadgets.js';
 import { Hazards, HAZARD_MATERIALS } from './world/hazards.js';
+import { WORKBENCH_MATERIALS } from './mode/workbench.js';
 import { LoadingScreen } from './ui/loading.js';
 import { Inventory } from './ui/inventory.js';
 import { UndeadMode } from './mode/undead.js';
@@ -192,7 +193,7 @@ ragdolls.onDispose = (r) => ballistics.dropPins(r);
 const myShot = (opts = {}) => (undead?.active ? { ...opts, energy: (opts.energy ?? 1) * undead.shotMul() } : opts);
 const pistol = new Pistol({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle) => ballistics.fire(o, d, muzzle, myShot()),
+  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)),
 });
 const grab = new GrabTool({ mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, physics, ragdolls, gore, hud });
 const shotgun = new Shotgun({
@@ -214,6 +215,7 @@ const fists = new Fists({ mainCamera: camera, player, audio, environment: scene.
 // close-range tools: they hit the same things bullets do, and show their target in the x-ray
 const near = { mainCamera: camera, player, audio, environment: scene.environment, gore, hud, targets: () => ballistics.targets(), onTarget: (r) => { ballistics.lastTarget = r; } };
 const machete = new Machete(near);
+const katana = new Machete({ ...near, kind: 'katana' }), bat = new Machete({ ...near, kind: 'bat' });
 const chainsaw = new Chainsaw(near);
 const medkit = new Medkit(near);
 const defib = new Defibrillator({ ...near, mainScene: scene });
@@ -262,14 +264,14 @@ trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); t
 trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterials(shotgun.gun.root); trackMaterials(sniper.gun.root); trackMaterials(sniper.mag); trackMaterials(musket.gun.root); for (const t of throwTools) trackMaterials(t.model.root);
 trackMaterials(explosives.template.root);
 for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
-for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(HAZARD_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
-trackMaterials(machete.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
+for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(HAZARD_MATERIALS), ...Object.values(WORKBENCH_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
+trackMaterials(machete.model.root); trackMaterials(katana.model.root); trackMaterials(bat.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
 for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, katana, bat, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -1097,4 +1099,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

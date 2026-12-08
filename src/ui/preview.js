@@ -10,6 +10,7 @@ import { buildMachete, buildMedkit, buildPaddle, buildAED } from '../weapon/mode
 import { ARM_MATERIALS } from '../weapon/arms.js';
 import { trackMaterials } from '../materials.js';
 import { buildRifle, buildSMG, buildCombatShotgun } from '../weapon/modelAuto.js';
+import { buildKatana, buildBat } from '../weapon/modelsMelee.js';
 import { buildMine, buildSentry, buildBoards, buildSandbags, buildSpikes } from '../mode/gadgets.js';
 import { buildChainsaw, buildMinigun, buildBow, buildSnowball } from '../weapon/modelsNew.js';
 
@@ -74,6 +75,8 @@ export class ItemPreview {
     this.items.Flashbang = this.makeSimple(buildFlashbang().root, 0.62, 0.3);
     this.items['Sticky Bomb'] = this.makeSimple(buildSticky().root, 0.55, 0.6);
     this.items.Machete = this.makeMachete();
+    { const k = buildKatana(); k.root.rotation.set(0, 0, -Math.PI / 2 + 0.2); this.items.Katana = { ...this.frame(k.root, 1.3), effects: () => 0 }; }
+    { const b = buildBat(); b.root.rotation.set(0, 0, -Math.PI / 2 + 0.3); this.items['Baseball Bat'] = { ...this.frame(b.root, 1.25), effects: () => 0 }; }
     this.items.Medkit = this.makeMedkit();
     this.items.Defibrillator = this.makeDefib();
     // VS Undead

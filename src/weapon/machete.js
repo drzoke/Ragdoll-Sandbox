@@ -5,10 +5,21 @@ import { Clip, ClipPlayer } from './anim.js';
 import { BlockArms } from './arms.js';
 import { viewmodelScene, Sway } from './viewmodel.js';
 import { buildMachete } from './modelsMedical.js';
+import { buildKatana, buildBat } from './modelsMelee.js';
 import { settings } from '../settings.js';
 
-const REACH = 1.95;     // m
-const STAB_REACH = 1.75;
+/**
+ * The three blades / clubs that share this swing: how far they reach, how hard they cut, and
+ * what they sound like. power: [base, random extra] for a slash; a cut's depth grows with it.
+ */
+export const MELEE = {
+  machete: { name: 'Machete', reach: 1.95, stabReach: 1.75, power: [0.82, 0.18], stabPower: 0.95, speed: 1, boss: [36, 42], snd: 'slice', swing: 'swing', sub: 'Slash · Stab',
+    controls: [['Left click', 'Slash (cuts deeper on the same spot)'], ['Right click', 'Stab (deep, into organs)']] },
+  katana: { name: 'Katana', reach: 2.3, stabReach: 2.05, power: [2.3, 0.5], stabPower: 1.5, speed: 0.92, boss: [55, 60], snd: 'katana', swing: 'swingHeavy', sub: 'Slash · Thrust', kick: 1.25,
+    controls: [['Left click', 'Slash (a limb or the head comes off in one or two cuts)'], ['Right click', 'Thrust (straight through)']] },
+  bat: { name: 'Baseball Bat', reach: 2.05, stabReach: 1.6, power: [1.15, 0.3], stabPower: 0.5, speed: 0.8, boss: [30, 12], snd: 'bat', swing: 'swingHeavy', sub: 'Swing · Shove', blunt: true, kick: 1.4,
+    controls: [['Left click', 'Swing (knocks them flat; to the head it caves the skull in)'], ['Right click', 'Shove with the handle (pushes them back)']] },
+};
 // Hand position (camera space) and blade orientation: [blade direction xyz, edge direction xyz].
 const IDLE_P = [0.17, -0.2, -0.42];
 const IDLE_R = [-0.22, 0.88, -0.42, -0.92, 0.05, -0.38];
@@ -47,19 +58,23 @@ const _m = new THREE.Matrix4();
  * the neck. Right click stabs deep into the body (organs). Blood builds up on the blade.
  */
 export class Machete {
-  constructor({ mainCamera, player, audio, environment, gore, hud, targets, onTarget }) {
-    this.name = 'Machete';
+  constructor({ mainCamera, player, audio, environment, gore, hud, targets, onTarget, kind = 'machete' }) {
+    this.kind0 = kind;
+    this.spec = MELEE[kind];
+    this.name = this.spec.name;
+    if (kind !== 'machete') this.vsOnly = true;
     this.player = player; this.audio = audio; this.mainCamera = mainCamera; this.gore = gore; this.hud = hud;
     this.targets = targets; this.onTarget = onTarget;
     const vm = viewmodelScene(environment);
     this.scene = vm.scene; this.camera = vm.camera;
     this.hand = new THREE.Group(); this.scene.add(this.hand);
-    this.model = buildMachete();
-    this.model.root.position.y = -0.01;
+    this.model = kind === 'katana' ? buildKatana() : kind === 'bat' ? buildBat() : buildMachete();
+    this.model.root.position.y = kind === 'machete' ? -0.01 : kind === 'bat' ? 0.02 : -0.02;
     this.hand.add(this.model.root);
     this.arms = new BlockArms(this.scene, { handSize: 0.064, shoulderRight: [0.25, -0.42, -0.1], shoulderLeft: [-0.25, -0.42, -0.1] });
     this.raise = 0; this.drawing = true;
     this.anim = new ClipPlayer();
+    this.anim.speed = this.spec.speed;
     this.next = 'slashA';
     this.queued = null;
     this.sway = new Sway(player);
@@ -70,8 +85,8 @@ export class Machete {
 
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
   refill() { this.blood = 0; }
-  get controls() { return [['Left click', 'Slash (cuts deeper on the same spot)'], ['Right click', 'Stab (deep, into organs)']]; }
-  status() { return { title: 'Machete', sub: 'Slash · Stab' }; }
+  get controls() { return this.spec.controls; }
+  status() { return { title: this.spec.name, sub: this.spec.sub }; }
   crosshair() { return { gap: 3, dot: true }; }
 
   update(dt, input, active) {
@@ -98,7 +113,7 @@ export class Machete {
   }
 
   onEvent(e) {
-    if (e === 'swing') this.audio.play('swing');
+    if (e === 'swing') this.audio.play(this.kind === 'stab' && this.spec.blunt ? 'swing' : this.spec.swing);
     if (e === 'hit') this.strike();
   }
 
@@ -114,7 +129,7 @@ export class Machete {
       this.raycaster.set(_o, dir); this.raycaster.far = far;
       return this.raycaster.intersectObjects(list, false)[0] || null;
     };
-    if (this.kind === 'stab') return { hit: tryRay(fwd, STAB_REACH), dir: fwd, along: fwd.clone() };
+    if (this.kind === 'stab') return { hit: tryRay(fwd, this.spec.stabReach), dir: fwd, along: fwd.clone() };
     // the blade sweeps across the view: what's under the crosshair is hit first, then whatever is
     // closest to it along the swing (so a wide swing still connects with a near miss)
     const along = right.clone().multiplyScalar(this.dirSide).addScaledVector(up, -0.35).normalize();
@@ -122,7 +137,7 @@ export class Machete {
     for (let i = 1; i <= 6; i++) offsets.push(i * 0.085, -i * 0.085);
     for (const a of offsets) {
       const dir = fwd.clone().addScaledVector(right, Math.tan(a)).addScaledVector(up, Math.tan(-a * 0.3 * this.dirSide)).normalize();
-      const hit = tryRay(dir, REACH);
+      const hit = tryRay(dir, this.spec.reach);
       if (hit) return { hit, dir, along };
     }
     return { hit: null };
@@ -135,11 +150,12 @@ export class Machete {
     this.player.addRecoil(-0.003, side * 0.004);
     if (!hit) return;
     const ud = hit.object.userData;
-    const power = stab ? 0.95 : 0.82 + Math.random() * 0.18;
+    const S = this.spec;
+    const power = stab ? S.stabPower : S.power[0] + Math.random() * S.power[1];
     if (ud.brute) {
       // VS Undead's Big Brute
-      ud.brute.fight?.onMelee(stab ? 42 : 36, ud.zone, hit.point.clone(), dir.clone());
-      this.audio.play(stab ? 'stab' : 'slice');
+      ud.brute.fight?.onMelee(stab ? S.boss[1] : S.boss[0], ud.zone, hit.point.clone(), dir.clone());
+      this.audio.play(S.blunt ? 'bat' : stab ? 'stab' : S.snd);
       this.hud.hitMarker(ud.zone === 'head');
       this.blood = Math.min(0.95, this.blood + 0.25);
       this.recoilKick = 0.8;
@@ -150,16 +166,25 @@ export class Machete {
     const what = ud.ragdoll ? { ragdoll: ud.ragdoll, part: ud.part, armor: ud.armor || null } : ud.gib ? { gib: ud.gib } : ud.grenade ? { grenade: ud.grenade } : ud.button ? { button: ud.button } : null;
     const res = what ? this.act('cut', { ...what, point: hit.point.clone(), dir: dir.clone(), along: along.clone(), normal: n, power, kind: this.kind }) : null;
     if (ud.armor) {
-      // blade on a helmet or plate: it bounces off with a clang
+      // blade on a helmet or plate: it bounces off with a clang (a bat rings it)
       this.audio.play('clang');
+      if (S.blunt) this.audio.play('bat');
       this.onTarget?.(ud.ragdoll);
       this.recoilKick = 1;
       return;
     }
-    if (ud.ragdoll) {
-      this.audio.play(stab ? 'stab' : 'slice');
+    if (ud.ragdoll && S.blunt) {
+      this.audio.play(stab ? 'thud' : 'bat');
+      if (res?.crack) this.audio.play('bone');
+      this.hud.hitMarker(!!res?.head);
+      this.onTarget?.(ud.ragdoll);
+      if (!stab) this.blood = Math.min(0.95, this.blood + (res?.head ? 0.3 : 0.1));
+      this.player.shake = Math.min(1, (this.player.shake || 0) + (stab ? 0.12 : 0.3));
+      this.recoilKick = stab ? 0.5 : 0.9;
+    } else if (ud.ragdoll) {
+      this.audio.play(stab ? 'stab' : S.snd);
       if (res?.bones.length) this.audio.play('bone');
-      this.hud.hitMarker(!!res && (res.organs.length > 0 || res.vessels.length > 0));
+      this.hud.hitMarker(!!res && (res.organs.length > 0 || res.vessels.length > 0 || res.dismember));
       this.onTarget?.(ud.ragdoll);
       this.blood = Math.min(0.95, this.blood + (stab ? 0.35 : 0.25));
       this.player.shake = Math.min(1, (this.player.shake || 0) + 0.18);
@@ -170,10 +195,9 @@ export class Machete {
     else {
       // steel on concrete
       const wn = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 1, 0);
-      this.audio.play('clang');
-      this.gore.sparks(hit.point, wn, 10);
-      this.gore.dust(hit.point, wn, 5);
-      this.recoilKick = 1.2;
+      if (ud.wood || S.blunt) { this.audio.play(S.blunt ? 'bat' : 'wood'); this.gore.dust(hit.point, wn, 7); }
+      else { this.audio.play('clang'); this.gore.sparks(hit.point, wn, 10); this.gore.dust(hit.point, wn, 5); }
+      this.recoilKick = 1.2 * (S.kick || 1);
     }
   }
 
@@ -193,6 +217,7 @@ export class Machete {
       this.gore.armorHit(r, a.part, a.point, a.normal, 0.02);
       return null;
     }
+    if (a.ragdoll && this.spec.blunt) return this.club(a);
     if (a.ragdoll) {
       const r = a.ragdoll, part = r.parts[a.part];
       if (!part || part.removed) return null;
@@ -219,6 +244,56 @@ export class Machete {
     else if (a.grenade) a.grenade.body.applyImpulse(new CANNON.Vec3(dir.x * 1.4, 0.6, dir.z * 1.4));
     else if (a.button) a.button.press();
     return null;
+  }
+
+  /**
+   * The bat: a heavy blow that bruises and cracks bones, knocks them off their feet, and to the head
+   * caves the skull in (a zombie's brain takes two to four good swings). The shove only pushes.
+   */
+  club(a) {
+    const r = a.ragdoll, part = r.parts[a.part], h = r.health;
+    if (!part || part.removed) return null;
+    const jab = a.kind === 'stab', p = a.power, dir = a.dir;
+    const head = a.part === 'head';
+    const out = { head, crack: false };
+    if (a.armor) {
+      const ar = r.armor?.[a.armor];
+      if (ar) ar.hp = Math.max(0, ar.hp - (jab ? 3 : 10));
+      h.blunt(a.part, jab ? 0.4 : 0.95, { helmet: a.armor === 'helmet' });
+    } else {
+      h.punch(a.part, jab ? 0.4 : p * 1.3);
+      if (!jab) this.gore.addBruise(r, a.part, a.point, 0.9);
+    }
+    if (head && !jab) {
+      const brain = h.organs.brain, skull = h.bones.skull;
+      const k = a.armor === 'helmet' ? 0.35 : 1;
+      if (skull) {
+        skull.integrity = Math.max(0, skull.integrity - 32 * p * k);
+        if (!skull.fractured && skull.integrity < 55) { skull.fractured = true; out.crack = true; h.log('Skull caved in'); }
+      }
+      if (brain) {
+        const was = brain.hp;
+        brain.hp = Math.max(0, brain.hp - 32 * p * k * (skull?.fractured ? 1.35 : 1));
+        if (was > 0 && brain.hp <= 0) h.log('Brain destroyed');
+      }
+      if (k === 1) this.gore.spray(a.point.clone(), dir.clone().negate().setY(0.4), skull?.fractured ? 14 : 5, { speed: 2.2 });
+    } else if (!jab && !a.armor && Math.random() < 0.25 * p) {
+      // a limb or a rib gives
+      for (const b of [...Object.values(h.bones)].filter((x) => x.part === a.part && !x.fractured && !x.spine)) {
+        b.integrity = Math.max(0, b.integrity - 50); if (b.integrity < 55) { b.fractured = true; out.crack = true; h.log(`${b.name} broken`); } break;
+      }
+    }
+    h.lastHitTime = h.time; h.lastHitPart = a.part;
+    const push = jab ? dir.clone().setY(0.1).normalize() : a.along.clone().multiplyScalar(0.55).addScaledVector(dir, 0.65).normalize();
+    r.hitImpulse(a.part, a.point, push, jab ? 10 : 15 * p);
+    if (r.brain) {
+      const leg = /thigh|shin|foot/.test(a.part);
+      const down = Math.random() < (jab ? 0.3 : head ? 0.65 : leg ? 0.75 : 0.45);
+      if (r.brain.state === 'stand' && down) r.brain.fall();
+      else r.brain.onPunch?.(a.part, dir, down);
+      if (jab) { r.brain.stagger = 0.6; r.brain.root?.addScaledVector?.(dir.clone().setY(0).normalize(), 0.35); }
+    }
+    return out;
   }
 
   animate(dt) {

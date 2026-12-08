@@ -352,7 +352,7 @@ export class Net {
           g.ballistics.fire(o, d, m, { ...s.x, shot, owner: p.id, tool: first ? r.w : -1 });
           first = false;
         }
-        if (tool && GUN_SOUND[tool]) this.playAt(GUN_SOUND[tool], p.avatar?.root.position);
+        if (tool && GUN_SOUND[tool]) this.playAt(r.s[0]?.x?.quiet ? 'suppressed' : GUN_SOUND[tool], p.avatar?.root.position);
         p.avatar?.fired();
         break;
       }
@@ -756,7 +756,7 @@ export class Net {
         }
         const m = visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null;
         self.emit({ t: 'shot', p: owner, w, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m,
-          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy } });
+          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy, quiet: !!opts.quiet } });
       }
       return res;
     };
@@ -819,7 +819,7 @@ export class Net {
         let gid = 0;
         if (opts.shot) gid = opts.shot.netGroup ??= ++self.shotGroups;
         self.fireOut.push({ o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m: visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null, g: gid,
-          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball } });
+          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball, quiet: !!opts.quiet } });
       }
       return fire.call(this, origin, dir, visualFrom, { ...opts, ghost: self.guest || opts.ghost, mine: self.guest && !opts.replay });
     };
@@ -1319,7 +1319,7 @@ export class Net {
         g.ballistics.fire(o, d, m, { ...e.x, replay: true, ghost: true });
         if (e.x?.snd) this.playAt(e.x.snd, o);
         if (e.w >= 0) {
-          const tool = g.tools[e.w]?.name, snd = tool && GUN_SOUND[tool];
+          const tool = g.tools[e.w]?.name, snd = tool && (e.x?.quiet ? 'suppressed' : GUN_SOUND[tool]);
           if (snd) this.playAt(snd, p?.avatar?.root.position || o);
           p?.avatar?.fired();
         }

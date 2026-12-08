@@ -10,6 +10,7 @@ import { Revives } from './revive.js';
 import { makeElite, enrage, updateRage, SCREAM, ELITE_NAMES } from './elites.js';
 import { PERKS, PERK_BY_ID, POWER_COST, POWER_NAMES, POWER_DAMAGE, powerUp, powerDown, pulsePower, buildPowerMachine } from './upgrades.js';
 import { ClipPlayer } from '../weapon/anim.js';
+import { WORKBENCH, applyUpgrade, clearUpgrades } from './workbench.js';
 import { rand, clamp } from '../core/util.js';
 
 /**
@@ -47,6 +48,8 @@ export const SHOP = [
   { id: 'w_chainsaw', cat: 'weapons', name: 'Chainsaw', desc: 'No ammo needed. Cuts through anything it touches.', cost: 1800, tool: 'Chainsaw' },
   { id: 'w_minigun', cat: 'weapons', name: 'Minigun', desc: '1,500 rounds a minute of 5.56. Comes with a 300-round box.', cost: 4500, tool: 'Minigun', ammo: ['rifle', 300] },
   { id: 'w_machete', cat: 'weapons', name: 'Machete', desc: 'No ammo needed. Takes heads off.', cost: 300, tool: 'Machete' },
+  { id: 'w_bat', cat: 'weapons', name: 'Baseball Bat', desc: 'No ammo needed. Knocks them flat; two to four swings to the head cave the skull in.', cost: 350, tool: 'Baseball Bat' },
+  { id: 'w_katana', cat: 'weapons', name: 'Katana', desc: 'No ammo needed. Long reach, and a limb or the head comes off in one or two clean cuts.', cost: 1500, tool: 'Katana' },
   { id: 'h_bandage', cat: 'heal', name: 'Bandages', desc: 'Patch yourself up: 35 health back now. With friends you also keep a roll: hold E on a downed friend to get them back up.', cost: 100, heal: 35, kit: 'bandage' },
   { id: 'h_syringe', cat: 'heal', name: 'Revive syringe', desc: 'Green and strong. Hold E on a dead friend to bring them back (down: then bandage them up).', cost: 250, kit: 'syringe', coop: true },
   { id: 'h_kit', cat: 'heal', name: 'First aid kit', desc: 'Back to full health.', cost: 300, heal: 100 },
@@ -65,7 +68,8 @@ export const SHOP = [
 const GADGET_KINDS = ['mine', 'sentry', 'boards', 'sandbags', 'spikes'];
 const SHOP_BY_ID = Object.fromEntries(SHOP.map((s) => [s.id, s]));
 for (const p of PERKS) { const it = { ...p, cat: 'perks', perk: p.id }; SHOP.push(it); SHOP_BY_ID[p.id] = it; }
-const CATS = [['ammo', 'Ammo'], ['weapons', 'Weapons'], ['heal', 'Healing'], ['gear', 'Gear'], ['perks', 'Perks']];
+for (const w of WORKBENCH) { const it = { ...w, cat: 'bench', wb: w.id }; SHOP.push(it); SHOP_BY_ID[w.id] = it; }
+const CATS = [['ammo', 'Ammo'], ['weapons', 'Weapons'], ['bench', 'Workbench'], ['heal', 'Healing'], ['gear', 'Gear'], ['perks', 'Perks']];
 const START_TOOLS = ['Fists', 'M1911'];
 const START_AMMO = { pistol: 28 };
 const AMMO_OF = { 'Bow': 'arrow', 'Minigun': 'rifle', 'M1911': 'pistol', 'Submachine Gun': 'pistol', 'Remington 870': 'shells', 'Combat Shotgun': 'shells', 'Assault Rifle': 'rifle', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'ball' };
@@ -105,6 +109,7 @@ export class UndeadMode {
     this.time = 0; this.sendT = 0; this.dirty = false;
     this.shownPts = 0; this.myPts = 0;
     this.perks = new Set();
+    this.benched = new Set();      // the workbench parts you've had fitted
     this.buildUi();
   }
 
@@ -282,6 +287,8 @@ export class UndeadMode {
     if (G.vitals.downed) G.vitals.getUp(G.vitals.max);
     this.perks.clear(); this.applyPerks();
     for (const t of G.tools) powerDown(t);
+    for (const t of G.tools) clearUpgrades(t);
+    this.benched.clear();
     this.acid.clear(); this.revives.clear(); this.hidePower();
     this.ui.perks.classList.add('hidden');
     AMMO.reset(false);
@@ -909,6 +916,7 @@ export class UndeadMode {
     if (!it || this.phase !== 'break') return;
     if (it.tool && !it.stack && this.owned.has(it.tool)) return;
     if (it.perk && this.perks.has(it.perk)) return;
+    if (it.wb && (this.benched.has(it.wb) || !this.owned.has(it.gun))) return;
     const pts = this.pts[this.me()] || 0;
     if (pts < it.cost) { this.G.audio.play('deny'); return; }
     if (this.host) { this.pts[this.me()] = pts - it.cost; this.dirty = true; this.give(it); }
@@ -929,6 +937,12 @@ export class UndeadMode {
     if (it.heal) { if (!V.dead) { V.hp = Math.min(V.max, V.hp + it.heal); V.lagHp = V.hp; } G.audio.play('bandage'); }
     if (it.armor) { V.armor = Math.min(100, V.armor + it.armor); G.audio.play('clink'); }
     if (it.kit && (it.kit === 'syringe' || this.revives.coop)) { this.revives.kit[it.kit]++; this.revives.renderKit(); if (it.kit === 'syringe') G.audio.play('inject', 0.6); }
+    if (it.wb && !this.benched.has(it.wb)) {
+      this.benched.add(it.wb);
+      applyUpgrade(G.tools.find((t) => t.name === it.gun), it.up);
+      G.audio.play('magIn');
+      this.pop(`Workbench: ${it.name}`, 'big');
+    }
     if (it.perk && !this.perks.has(it.perk)) {
       this.perks.add(it.perk);
       this.applyPerks();
@@ -997,11 +1011,14 @@ export class UndeadMode {
     u.querySelector('.vs-wallet b').textContent = fmt(pts);
     for (const b of u.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.cat === this.cat);
     const coop = this.players().length > 1;
-    u.querySelector('.vs-items').innerHTML = SHOP.filter((i) => i.cat === this.cat && (coop || !i.coop)).map((i) => {
-      const owned = (i.tool && !i.stack && this.owned.has(i.tool)) || (i.perk && this.perks.has(i.perk));
+    const items = SHOP.filter((i) => i.cat === this.cat && (coop || !i.coop) && (!i.wb || this.owned.has(i.gun)));
+    if (this.cat === 'bench' && !items.some((i) => i.gun !== 'M1911')) items.push({ note: true });
+    u.querySelector('.vs-items').innerHTML = items.map((i) => {
+      if (i.note) return '<div class="vs-item note"><div><b>More parts</b><p>Buy an SMG, the Assault Rifle or the Combat Shotgun and their parts show up here.</p></div></div>';
+      const owned = (i.tool && !i.stack && this.owned.has(i.tool)) || (i.perk && this.perks.has(i.perk)) || (i.wb && this.benched.has(i.wb));
       const kit = this.revives.kit;
       const have = i.ammo ? ` <em>you have ${AMMO.count(i.ammo[0])}</em>` : i.armor ? ` <em>armour ${Math.round(this.G.vitals.armor)}</em>` : i.kit === 'syringe' ? ` <em>you have ${kit.syringe}</em>` : i.heal ? ` <em>health ${Math.ceil(this.G.vitals.hp)}${coop ? `, ${kit.bandage} roll${kit.bandage === 1 ? '' : 's'}` : ''}</em>` : '';
-      const label = owned ? 'Owned' : pts < i.cost ? 'Not enough' : 'Buy';
+      const label = owned ? (i.wb ? 'Fitted' : 'Owned') : pts < i.cost ? 'Not enough' : 'Buy';
       const icon = i.perk ? `<i class="vs-perk-ic">${i.icon}</i>` : i.kit === 'syringe' ? '<i class="vs-syr-ic"></i>' : '';
       return `<div class="vs-item${owned ? ' owned' : ''}${i.perk ? ' perk' : ''}">${icon}<div><b>${esc(i.name)}</b><p>${esc(i.desc)}${have}</p></div><button data-buy="${i.id}" ${owned || pts < i.cost ? 'disabled' : ''}><span>${fmt(i.cost)}</span>${label}</button></div>`;
     }).join('');

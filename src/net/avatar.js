@@ -18,7 +18,7 @@ export const PLAYER_COLORS = ['#3d8bfd', '#ff8a2a', '#2fbf71', '#c35cf5', '#f2c1
 // what each item looks like in the hands (by tool name)
 const HOLD = {
   'Fists': 'fists', 'M1911': 'pistol', 'Remington 870': 'shotgun', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'musket',
-  'Grenade': 'grenade', 'Molotov': 'grenade', 'Flashbang': 'grenade', 'Sticky Bomb': 'grenade', 'Grab': 'gadget', 'Machete': 'machete', 'Medkit': 'medkit', 'Defibrillator': 'defib',
+  'Grenade': 'grenade', 'Molotov': 'grenade', 'Flashbang': 'grenade', 'Sticky Bomb': 'grenade', 'Grab': 'gadget', 'Machete': 'machete', 'Katana': 'katana', 'Baseball Bat': 'bat', 'Medkit': 'medkit', 'Defibrillator': 'defib',
   'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'shotgun', 'Proximity Mine': 'grenade', 'Sentry Gun': 'medkit', 'Barricade': 'medkit', 'Sandbags': 'medkit', 'Spike Trap': 'medkit',
   'Chainsaw': 'chainsaw', 'Minigun': 'minigun', 'Bow': 'bow', 'Snowball': 'snowball',
 };
@@ -234,6 +234,8 @@ export class Avatar {
     });
     item('grenade', (g) => { g.position.set(-0.2, -0.3, 0.3); part(g, geo.ball, mat.metal, 0, 0, 0); hands(g, [0, -0.01, -0.02]); });
     item('gadget', (g) => { g.position.set(-0.1, -0.16, 0.4); part(g, geo.box, mat.metal, 0, 0, 0, 0.08, 0.08, 0.3); part(g, geo.ball, mat.glow, 0, 0, 0.17, 0.7, 0.7, 0.7); hands(g, [0, -0.05, -0.06]); });
+    item('katana', (g) => { g.position.set(-0.2, -0.3, 0.28); part(g, geo.box, mat.boots, 0, 0, 0, 0.03, 0.035, 0.26); part(g, geo.blade, mat.steel, 0, 0.012, 0.5, 0.9, 0.6, 1.5); hands(g, [0, 0, 0.05], [0, 0, -0.07]); });
+    item('bat', (g) => { g.position.set(-0.2, -0.3, 0.28); part(g, geo.box, mat.boots, 0, 0, 0, 0.032, 0.032, 0.2); part(g, geo.box, mat.wood, 0, 0, 0.4, 0.06, 0.06, 0.62); hands(g, [0, 0, 0.03], [0, 0, -0.06]); });
     item('machete', (g) => { g.position.set(-0.2, -0.3, 0.28); part(g, geo.box, mat.boots, 0, 0, 0, 0.03, 0.035, 0.13); part(g, geo.blade, mat.steel, 0, 0.01, 0.29); hands(g, [0, 0, 0]); });
     item('medkit', (g) => { g.position.set(0, -0.32, 0.34); part(g, geo.box, mat.red, 0, 0, 0, 0.2, 0.14, 0.08); hands(g, [-0.1, 0, 0], [0.1, 0, 0]); });
     item('chainsaw', (g) => {
