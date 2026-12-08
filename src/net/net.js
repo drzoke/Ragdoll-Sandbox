@@ -284,7 +284,7 @@ export class Net {
     if (!p) return;
     if (m.t === 'req') for (const r of m.r) this.request(p, r);
     else if (m.t === 'chat') this.chatFrom(p, m.s);
-    else if (m.t === 'ping') this.pingFrom(p, m.d);
+    else if (m.t === 'mark') this.pingFrom(p, m.d);     // ('ping' is the link's own latency check)
   }
 
   /** Host: something everyone should see (a toast and a line in the chat). */
@@ -317,7 +317,7 @@ export class Net {
   /** A ping or a radio callout (see ui/pings.js). */
   sendPing(d) {
     if (this.host) this.pingFrom(this.me, d);
-    else if (this.guest) this.hostLink?.send({ t: 'ping', d });
+    else if (this.guest) this.hostLink?.send({ t: 'mark', d });
   }
 
   /** Host: a player's ping or callout goes to everyone (a few every few seconds at most). */
@@ -327,7 +327,7 @@ export class Net {
     p.pingT = (p.pingT || []).filter((t) => now - t < 3000);
     if (p.pingT.length >= 4) return;
     p.pingT.push(now);
-    const msg = { t: 'ping', id: p.id, n: p.name, c: p.color, k: d.k, p: d.p.map((x) => +x) };
+    const msg = { t: 'mark', id: p.id, n: p.name, c: p.color, k: d.k, p: d.p.map((x) => +x) };
     if (d.k === 'p') msg.l = String(d.l || 'Over here').replace(/\s+/g, ' ').trim().slice(0, 24);
     else msg.i = Math.max(0, Math.min(5, d.i | 0));
     for (const q of this.players.values()) if (q.ready) q.link.send(msg);
@@ -476,7 +476,7 @@ export class Net {
     if (m.t === 'say') { this.g.tools[m.w]?.say?.(m.s); if (m.toast) this.g.hud.toast(m.toast); return; }
     if (m.t === 'grabEnd') { this.g.grab.release(true); return; }
     if (m.t === 'chat') { this.g.onChat?.(m); return; }
-    if (m.t === 'ping') { this.g.onPing?.(m); return; }
+    if (m.t === 'mark') { this.g.onPing?.(m); return; }
     if (m.t === 'vsme') { this.g.onVsMe?.(m); return; }
     if (m.t === 'bye') { this.leave('The host closed the room.'); }
   }
