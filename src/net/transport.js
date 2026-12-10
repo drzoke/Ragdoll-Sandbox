@@ -127,7 +127,8 @@ export class Link {
     } catch (err) { console.warn('[net] no unreliable channel, using the reliable one', err); }
     // a peer that vanished without closing (tab killed, network gone) is noticed by the silence
     this.watch = setInterval(() => {
-      if (performance.now() - this.lastHeard > 9000) this.close();
+      const now = performance.now();
+      if (now - this.lastHeard > 9000 && now > (this.graceUntil || 0)) this.close();
       else this.send({ t: 'ping', ts: performance.now() });
     }, 1000);
     this.onOpen?.();
@@ -152,6 +153,9 @@ export class Link {
     if (m.t === 'pong') { const r = performance.now() - m.ts; this.rtt = this.rtt ? this.rtt + (r - this.rtt) * 0.2 : r; return; }
     this.onMessage?.(m);
   }
+
+  /** The other side is about to go quiet for a while (the host loading a map): don't take it for gone. */
+  grace(ms) { this.graceUntil = performance.now() + ms; }
 
   /** Bytes waiting to go out on the reliable channel. */
   get backlog() { return this.conn.dataChannel?.bufferedAmount || 0; }

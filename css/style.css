@@ -698,6 +698,7 @@ body.touch #vs-banner b { font-size: 36px; }
 .vs-acts .mp-btn { flex: 1; }
 /* VS Undead: the Big Brute (health bar and its entrance) */
 #vs-hud.boss .vs-wave { color: #ff9a7a; }
+#vs-hud.blood .vs-wave { color: #ff4a3a; text-shadow: 0 0 14px rgba(255,40,20,.6), 0 1px 4px rgba(0,0,0,.9); }
 #vs-boss { position: absolute; left: 50%; top: 112px; width: min(480px, 70vw); transform: translateX(-50%); text-align: center; color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.9); pointer-events: none; transition: opacity .6s; }
 #vs-boss b { display: block; margin-bottom: 5px; font-size: 14px; font-weight: 900; letter-spacing: .3em; text-transform: uppercase; color: #ffc2a8; }
 .vs-bossbar { position: relative; height: 14px; border-radius: 3px; background: rgba(10,8,8,.7); border: 1px solid rgba(255,190,160,.35); box-shadow: 0 2px 12px rgba(0,0,0,.6); overflow: hidden; }
@@ -849,3 +850,74 @@ body.touch #vs-perks { top: calc(env(safe-area-inset-top) + 44px); right: 90px; 
 .vs-downtag.behind { display: none; }
 @keyframes vsdown { to { box-shadow: 0 0 18px rgba(255,80,60,.6); } }
 body.vs-cine #hud > #vs-hunt { visibility: hidden; }
+
+/* ---- co-op pings (middle click) and radio callouts (Y) ---- */
+#pings { position: fixed; inset: 0; pointer-events: none; z-index: 12; overflow: hidden; }
+#pings .ping { position: absolute; left: 0; top: 0; display: flex; flex-direction: column; align-items: center; gap: 2px; margin: -11px 0 0 -60px; width: 120px; font: 600 12px/1.15 var(--font, system-ui, sans-serif); color: #fff; text-shadow: 0 1px 3px #000, 0 0 6px rgba(0,0,0,.7); will-change: transform; }
+#pings .ping i { width: 14px; height: 14px; border: 2px solid var(--c); background: color-mix(in srgb, var(--c) 35%, transparent); transform: rotate(45deg); box-shadow: 0 0 10px var(--c); animation: ping-pop .45s ease-out; }
+#pings .ping b { font-size: 13px; letter-spacing: .02em; color: var(--c); white-space: nowrap; }
+#pings .ping span { font-size: 11px; opacity: .85; white-space: nowrap; }
+#pings .ping.edge i { transform: rotate(45deg) scale(.8); }
+#pings .ping.call { margin: -14px 0 0 -70px; width: 140px; }
+#pings .ping.call b { padding: 3px 9px; border-radius: 10px; background: rgba(10,12,16,.72); border: 1px solid var(--c); color: #fff; text-shadow: none; }
+@keyframes ping-pop { from { transform: rotate(45deg) scale(2.2); opacity: 0; } to { transform: rotate(45deg) scale(1); opacity: 1; } }
+#callouts { position: fixed; left: 18px; top: 50%; transform: translateY(-50%); z-index: 31; padding: 12px 14px; border-radius: 12px; background: rgba(12,14,18,.82); border: 1px solid rgba(255,255,255,.12); color: #fff; font: 500 14px/1.2 var(--font, system-ui, sans-serif); display: flex; flex-direction: column; gap: 6px; min-width: 170px; }
+#callouts.hidden { display: none; }
+#callouts b { font-size: 12px; text-transform: uppercase; letter-spacing: .12em; opacity: .7; }
+#callouts kbd { display: inline-block; min-width: 20px; margin-right: 8px; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.14); text-align: center; font: 600 12px/1.4 monospace; }
+#callouts small { margin-top: 4px; opacity: .6; font-size: 11px; }
+
+/* ---------------------------------------------------------------- the VS Undead menu (title screen) */
+.zm-only { display: none !important; }
+#menu.zm .m-logo.zm-only { display: flex !important; }
+#menu.zm .m-ver.zm-only { display: block !important; }
+#menu.zm .m-btn.zm-only { display: flex !important; }
+#menu.zm .sb-only { display: none !important; }
+#menu.title.zm .m-shade { background: linear-gradient(90deg, rgba(10,14,8,.9) 0, rgba(14,18,10,.7) 26%, rgba(30,8,8,.25) 55%, rgba(20,0,0,.15) 75%), radial-gradient(ellipse at 65% 55%, transparent 35%, rgba(0,0,0,.6) 100%); }
+.m-logo.zm-logo span { color: #d6f5c4; letter-spacing: .08em; }
+.m-logo.zm-logo b { color: #8fd46a; font-size: 50px; letter-spacing: .08em; }
+#menu.zm .m-btn:hover, #menu.zm .m-btn.on { border-left-color: #8fd46a; }
+#menu.zm .m-btn.primary { background: #c9efb3; border-color: #c9efb3; color: #10160c; }
+#menu.zm .m-btn.primary:hover { background: #dcf7cc; }
+.m-btn em { margin-left: auto; font-style: normal; font-size: 11px; font-weight: 600; letter-spacing: .04em; opacity: .7; }
+.m-btn.sb-btn { margin-top: 10px; background: rgba(255,255,255,.04); color: #cfd8e2; }
+body.touch .m-btn em { display: none; }
+#vs-map-list { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+#vs-map-list .map-card { flex-direction: column; padding: 0; overflow: hidden; }
+#vs-map-list .map-card .art { width: 100%; border-radius: 0; }
+#vs-map-list .map-card .txt { padding: 9px 10px 11px; }
+#vs-map-list .map-card p { font-size: 11.5px; }
+#vs-map-list .map-card b { font-size: 17px; }
+#vs-map-list .map-card .tags { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 5px; }
+#vs-map-list .map-card .tags span { padding: 2px 7px; border-radius: 9px; font-size: 10.5px; background: rgba(143,212,106,.14); color: #c9efb3; }
+#vs-map-list .map-card:hover { border-color: rgba(143,212,106,.55); background: rgba(143,212,106,.08); }
+#vs-map-list .map-card .cur { background: rgba(143,212,106,.25); color: #dcf7cc; }
+@media (max-width: 760px) { #vs-map-list { grid-template-columns: 1fr; } }
+
+/* the VS Undead lobby (Multiplayer, in the VS Undead menu) and the campfire's join button */
+#zm-lobby { display: none; }
+#menu.zm #zm-lobby { display: block; }
+#menu.zm #mp-players { display: none; }
+#zm-lobby h3 { margin: 14px 0 8px; }
+#lobby-maps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.lobby-map { padding: 0; overflow: hidden; font: inherit; text-align: left; color: #e8edf2; background: rgba(255,255,255,.04); border: 2px solid rgba(255,255,255,.1); border-radius: 9px; cursor: pointer; }
+.lobby-map .art svg { width: 100%; display: block; aspect-ratio: 16 / 9; }
+.lobby-map b { display: block; padding: 6px 9px 7px; font-size: 13px; }
+.lobby-map.on { border-color: #8fd46a; background: rgba(143,212,106,.12); }
+.lobby-map:disabled { cursor: default; }
+.lobby-map:disabled:not(.on) { opacity: .5; }
+#lobby-players { list-style: none; margin: 12px 0 10px; padding: 0; }
+#lobby-players li { display: flex; align-items: center; gap: 8px; padding: 7px 4px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 14px; }
+#lobby-players li i { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+#lobby-players li em { font-style: normal; font-size: 11px; opacity: .6; }
+#lobby-players li span { margin-left: auto; font-size: 12px; font-weight: 700; }
+#lobby-players .rdy { color: #8fe36a; } #lobby-players .nrdy { color: #9aa6b1; }
+.lobby-acts { display: flex; gap: 8px; }
+.lobby-acts .mp-btn { flex: 1; }
+#lobby-ready.on { background: rgba(143,212,106,.2); border-color: rgba(143,212,106,.5); color: #dcf7cc; }
+#menu.zm #lobby-start.primary { background: #c9efb3; }
+#menu.zm.zm-live #zm-play { display: none !important; }
+#menu:not(.zm-live) #zm-join { display: none !important; }
+#menu.zm-out .m-side, #menu.zm-out .m-panel { display: none; }
+/* while the campfire goes out at the start: only the fire (no hud, no hands) */
+body.camp #hud, body.camp #vignette, body.camp #drive-keys, body.camp #vs-hud, body.camp #touch { visibility: hidden; }

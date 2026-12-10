@@ -314,7 +314,8 @@ export class BossFight {
     if (a === 'die') { this.sendT -= dt; if (this.sendT <= 0) this.send(); return; }
     this.enraged = this.hp < this.max * 0.4;
     const rage = this.enraged ? 1.2 : 1;
-    this.roarCd -= dt; this.swipeCd -= dt; this.slamCd -= dt; this.chargeCd -= dt; this.seekT -= dt;
+    // someone up on a roof where it can't follow: it calls its minions (they take the stairs) twice as often
+    this.roarCd -= dt * (this.target && this.target.pos.y - this.pos.y > 2.6 ? 2 : 1); this.swipeCd -= dt; this.slamCd -= dt; this.chargeCd -= dt; this.seekT -= dt;
     const ppl = this.people();
     if (this.seekT <= 0 || (this.target && !ppl.some((p) => p.id === this.target.id))) {
       this.seekT = 1;
@@ -399,7 +400,7 @@ export class BossFight {
     for (const p of this.people()) {
       const d = _w.set(p.pos.x - this.pos.x, 0, p.pos.z - this.pos.z);
       const dist = d.length();
-      if (dist > SWIPE_HIT || dist < 1e-3) continue;
+      if (dist > SWIPE_HIT || dist < 1e-3 || p.pos.y - this.pos.y > 2.6) continue;      // up on a roof: out of reach
       if (d.normalize().dot(f) < 0.35) continue;
       any = true;
       const dmg = SWIPE_DMG * (this.enraged ? 1.15 : 1);
@@ -449,7 +450,7 @@ export class BossFight {
     for (const p of this.people()) {
       if (this.hitIds.has(p.id)) continue;
       const d = _w.set(p.pos.x - this.pos.x, 0, p.pos.z - this.pos.z);
-      if (d.length() > 2.1 || d.normalize().dot(f) < 0.2) continue;
+      if (d.length() > 2.1 || d.normalize().dot(f) < 0.2 || p.pos.y - this.pos.y > 2.6) continue;
       this.hitIds.add(p.id);
       const dmg = CHARGE_DMG * (this.enraged ? 1.1 : 1);
       const side = new THREE.Vector3(-f.z, 0, f.x).multiplyScalar(Math.sign(d.dot(new THREE.Vector3(-f.z, 0, f.x))) || 1);

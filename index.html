@@ -90,7 +90,7 @@
 <div id="drive" class="hidden"></div>
 <div id="drive-keys"><span><kbd>W</kbd><kbd>S</kbd> drive</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>Space</kbd> handbrake</span><span><kbd>C</kbd> camera</span><span><kbd>Click</kbd> horn</span><span><kbd>E</kbd> get out</span></div>
 <div id="chat" class="hidden quiet"><div id="chat-log"></div><form id="chat-form" autocomplete="off"><input id="chat-in" placeholder="Say something (Enter sends, Esc closes)" spellcheck="false" enterkeyhint="send"><button id="chat-send" type="submit">Send</button></form></div>
-<div id="version">Alpha 1.1<small>Patch 8</small></div>
+<div id="version">Alpha 1.1<small>Patch 9</small></div>
 
 <div id="toolbox" class="hidden">
   <div class="tb-card">
@@ -124,19 +124,24 @@
   <div class="m-shade"></div>
   <div class="m-side">
     <div class="m-brand">
-      <div class="m-logo"><span>RAGDOLL</span><b>SANDBOX</b></div>
-      <div class="m-ver">Alpha 1.1 · physics and gore sandbox</div>
+      <div class="m-logo sb-only"><span>RAGDOLL</span><b>SANDBOX</b></div>
+      <div class="m-logo zm-logo zm-only"><span>VS</span><b>UNDEAD</b></div>
+      <div class="m-ver sb-only">Alpha 1.1 · physics and gore sandbox</div>
+      <div class="m-ver zm-only">Alpha 1.1 · co-op zombie waves</div>
       <div class="m-paused">Paused</div>
     </div>
     <nav class="m-nav">
-      <button id="play" class="m-btn primary"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span>Play</span></button>
-      <button id="vs-play" class="m-btn vs-btn title-only"><svg viewBox="0 0 24 24"><path d="M12 2.5c-4.4 0-7.5 3.2-7.5 7.6 0 2.6 1.1 4.3 2.6 5.4V19h2v-2h1.5v2h2.8v-2h1.5v2h2v-3.5c1.5-1.1 2.6-2.8 2.6-5.4 0-4.4-3.1-7.6-7.5-7.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1.7" fill="currentColor"/><circle cx="15" cy="10.5" r="1.7" fill="currentColor"/><path d="M11 14.2h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>VS Undead</span><em>co-op zombie waves</em></button>
-      <button class="m-btn" data-panel="maps"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.8"/></svg><span>Maps</span></button>
-      <button class="m-btn" data-panel="saves"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3v5h7V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Saves</span></button>
+      <button id="play" class="m-btn primary sb-only"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span>Play</span></button>
+      <button id="vs-play" class="m-btn vs-btn title-only sb-only"><svg viewBox="0 0 24 24"><path d="M12 2.5c-4.4 0-7.5 3.2-7.5 7.6 0 2.6 1.1 4.3 2.6 5.4V19h2v-2h1.5v2h2.8v-2h1.5v2h2v-3.5c1.5-1.1 2.6-2.8 2.6-5.4 0-4.4-3.1-7.6-7.5-7.6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="9" cy="10.5" r="1.7" fill="currentColor"/><circle cx="15" cy="10.5" r="1.7" fill="currentColor"/><path d="M11 14.2h2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>VS Undead</span><em>co-op zombie waves</em></button>
+      <button id="zm-play" class="m-btn primary zm-only"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span>Play</span><em>pick a map</em></button>
+      <button id="zm-join" class="m-btn primary zm-only"><svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg><span>Join the fight</span><em>the game is on</em></button>
+      <button class="m-btn sb-only" data-panel="maps"><svg viewBox="0 0 24 24"><path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M9 4v14M15 6v14" stroke="currentColor" stroke-width="1.8"/></svg><span>Maps</span></button>
+      <button class="m-btn sb-only" data-panel="saves"><svg viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 3v5h7V3M8 21v-7h8v7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Saves</span></button>
       <button class="m-btn" data-panel="mp"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 19c.6-3.4 3-5.2 6-5.2s5.4 1.8 6 5.2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="17" cy="9" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16.5 13.9c2.3.2 4 1.7 4.5 4.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span>Multiplayer</span></button>
       <button class="m-btn" data-panel="settings"><svg viewBox="0 0 24 24"><path d="M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7zm8.6 4.9l1.9 1.5-2 3.4-2.3-.8a8 8 0 01-2.1 1.2L15.7 21h-4l-.4-2.3a8 8 0 01-2.1-1.2l-2.3.8-2-3.4 1.9-1.5a8 8 0 010-2.4L4.9 9.6l2-3.4 2.3.8a8 8 0 012.1-1.2L11.7 3h4l.4 2.3a8 8 0 012.1 1.2l2.3-.8 2 3.4-1.9 1.5a8 8 0 010 2.4z" fill="none" stroke="currentColor" stroke-width="1.8"/></svg><span>Settings</span></button>
       <button class="m-btn" data-panel="keys"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M6 10h1M10 10h1M14 10h1M18 10h1M7 14h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg><span>Controls</span></button>
       <button class="m-btn" data-panel="news"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6L12 16.6 6.6 19.5l1.2-6L3.3 9.3l6.1-.7z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>What's new</span></button>
+      <button class="m-btn zm-only sb-btn" id="zm-back"><svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 8v7M12 15l-3.5 6M12 15l3.5 6M6 10.5l6-1.5 6 1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Sandbox</span><em>back to ragdolls</em></button>
       <button class="m-btn pause-only" id="to-title"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Main menu</span></button>
     </nav>
     <p class="note" id="play-note">The game plays in fullscreen so keys like Ctrl+W can't close it by accident. Hold Esc to leave fullscreen.</p>
@@ -146,6 +151,10 @@
   <div class="m-panel hidden" id="m-panel">
     <header><h2 id="m-panel-title">Settings</h2><button id="m-panel-close" aria-label="Close">✕</button></header>
     <div class="m-panel-body">
+    <section class="tab hidden" id="tab-vsmaps">
+      <p class="note">Pick where to make your stand. With friends in your room, they come with you.</p>
+      <div id="vs-map-list"></div>
+    </section>
     <section class="tab hidden" id="tab-maps">
       <p class="note">Pick where to play. Loading a map clears the bodies and the blood.</p>
       <div id="map-list"></div>
@@ -172,6 +181,13 @@
       <div id="mp-on" class="hidden">
         <div class="mp-room"><span>Room code</span><b id="mp-room-code"></b><button id="mp-copy">Copy</button></div>
         <ul id="mp-players"></ul>
+        <div id="zm-lobby">
+          <h3>VS Undead lobby</h3>
+          <div id="lobby-maps"></div>
+          <ul id="lobby-players"></ul>
+          <div class="lobby-acts"><button class="mp-btn" id="lobby-ready">Ready up</button><button class="mp-btn primary" id="lobby-start">Start</button></div>
+          <p class="note" id="lobby-note"></p>
+        </div>
         <button class="mp-btn danger" id="mp-leave">Leave the room</button>
       </div>
       <p id="mp-status" class="mp-status hidden"></p>
@@ -242,6 +258,8 @@
         <tr><td>V</td><td>Speed up time</td></tr>
         <tr><td>E</td><td>Use: press a button, call or ride the elevator, climb the ladder, get in or out of a vehicle, open a supply crate, trade with the merchant</td></tr>
         <tr><td>T / Enter</td><td>Chat (in a multiplayer room)</td></tr>
+        <tr><td>Middle click</td><td>Ping what you're looking at: a marker with its name and distance that your friends see too</td></tr>
+        <tr><td>Y, then 1 – 6</td><td>Radio callouts: Help!, Reloading!, Follow me, Thanks!, Need ammo, Watch out!</td></tr>
         <tr><td>G</td><td>VS Undead: ready for the next wave</td></tr>
         <tr><td>Driving</td><td>W / S drive and reverse, A / D steer, Space handbrake, C camera, click horn, E get out</td></tr>
         <tr><td>X</td><td>X-ray panel: open, press again for the other view (3D / Flat), again to close</td></tr>
@@ -293,6 +311,15 @@
           <li><span class="patch">Patch 8</span> <b>A night on the Dead Field.</b> VS Undead now starts at dusk and the night goes on wave by wave: it gets darker, the weather turns (rain, fog, storms on the boss waves), and if you last until wave 14 the sun comes up.</li>
           <li><span class="patch">Patch 8</span> <b>Elite zombies.</b> Three new kinds of dead in VS Undead. <b>Crawlers</b> (from wave 4) have no use for their legs and come at you fast and low through the grass. <b>Screamers</b> (from wave 5), pale with an open jaw, stop and shriek, and every zombie around them gets red eyes and comes faster and hits more often for a while: kill them first. <b>Riot zombies</b> (from wave 7) carry a riot shield that stops bullets from the front until it shatters; rifles sometimes punch through, or go around it or blow it up.</li>
           <li><span class="patch">Patch 8</span> <b>Molotovs, flashbangs and sticky bombs</b> (toolbox, and the merchant's Gear in VS Undead). The <b>Molotov</b> lights its rag before you throw it, breaks where it lands and leaves a patch of fire for about 10 seconds: zombies that walk through it catch fire and burn down, and pass it on to the ones crowding them. The <b>Flashbang</b> goes off with a blinding flash: zombies that see it stand there blinded, people drop, and if you're looking at it your screen goes white. The <b>Sticky Bomb</b> sticks to the first thing it hits, a zombie included, and goes off 3 seconds later with a blinking red light. Supply crates can hold them too.</li>
+          <li><span class="patch">Patch 9</span> <b>A menu of its own for VS Undead.</b> VS Undead on the title screen now switches the whole menu over to the zombies side: a campfire at night in a clearing of dead trees, with your ragdoll sitting by it warming its hands. It has its own Play, Multiplayer, Settings, Controls and What's new, and Sandbox to go back to the ragdolls. Alone, Play shows the maps as cards: click one, the fire goes out and you're in. When a game ends you come back to the fire.</li>
+          <li><span class="patch">Patch 9</span> <b>The VS Undead lobby.</b> In a room, everyone who joins sits down at the fire with their name and colour, and friends on the title screen switch to the VS Undead menu with the host. Open Multiplayer (or Play): the host picks the map, everyone presses Ready up, and once you all are the host presses Start. The fire goes out for everyone and the game loads; friends press Join the fight to drop in.</li>
+          <li><span class="patch">Patch 9</span> <b>Last Stop, a new VS Undead map.</b> A gas station and an all-night diner on an empty highway at night: pumps under a lit canopy, a store you can get into and onto (the stairs round the side go up to the roof), the diner across the lot with its pink neon, wrecked cars on the road, billboards and tall sodium lamps. Pick it when you press Play in the VS Undead menu. The roof is a good place to hold, but it isn't safe: the dead follow you up the stairs, the Big Brute calls its minions more often when it can't reach you, and the Stalker hides up on the lamp posts and billboards instead of in the trees.</li>
+          <li><span class="patch">Patch 9</span> <b>Blood Moon nights.</b> From wave 4 a wave can come under a Blood Moon (you get at least one by wave 8). The moon, the sky and the fog go blood red, twice as many zombies come, every one of them with red eyes and in a rage, and more of them are elites. Every hit and every kill on a Blood Moon is worth double points, and so is the bonus for clearing it.</li>
+          <li><span class="patch">Patch 9</span> <b>Barricades</b> (the merchant's Gear). Nail up a wall of <b>boards</b> or stack <b>sandbags</b> where you want the dead to stop. Zombies have to bash their way through (you can see the planks come off and the bags go), explosions wear them down, the boards burn, and the Big Brute goes straight through either. Friends see them and can put their own down. A <b>spike trap</b> on the ground tears up the feet of every zombie that walks over it: they limp and slow down, and some of them go down.</li>
+          <li><span class="patch">Patch 9</span> <b>Things that blow up and burn.</b> Red fuel barrels and wooden crates on the Test Range, the Dead Field and Last Stop, and the pumps on Last Stop. Put a couple of bullets in a barrel and it catches fire; shoot it again or wait a few seconds and it blows up, setting off the barrels next to it. Crates catch fire from blasts and flames and burn down, setting fire to whatever is near them, zombies included. On the Dead Field and Last Stop the fire spreads through the dry grass. In VS Undead they come back after every wave.</li>
+          <li><span class="patch">Patch 9</span> <b>Baseball bat and katana</b> (the merchant's Weapons). The bat knocks zombies down and breaks bones, and a swing to the head caves the skull in. The katana is long, fast and very sharp: it takes arms, legs and heads off in a slash or two.</li>
+          <li><span class="patch">Patch 9</span> <b>The gun workbench</b> (a new Workbench tab at the merchant). Parts for the guns you own: a <b>suppressor</b> for the M1911, the SMG and the rifle (much quieter, so far fewer zombies hear you, and a smaller muzzle flash), <b>extended magazines</b> for the M1911, the SMG, the rifle and the auto shotgun, and a <b>rifle scope</b> that zooms in further. Parts stay on the gun until the game ends.</li>
+          <li><span class="patch">Patch 9</span> <b>Pings and radio callouts</b> (with friends). Middle click marks what you look at for everyone, with a name for what it is (a zombie, the boss, a barrel, a supply crate, the merchant) and how far away it is. Press Y, then 1 to 6, for a quick callout over the radio: Help!, Reloading!, Follow me, Thanks!, Need ammo or Watch out! It shows above your head and in the chat, with a radio chirp.</li>
         </ul>
         <h3>Alpha 1.0</h3>
         <ul>

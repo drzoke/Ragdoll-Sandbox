@@ -174,6 +174,7 @@ export class GameMap {
     this.seen = null; this.glass = null; this.elevator = null;
     this.interactables.length = 0;
     this.perches = null;
+    this.hazardSpots = [];
     this.decor = [];
     this.areas = [];
     this.floor = null;
@@ -194,6 +195,15 @@ export class GameMap {
   }
 
   // ---------------------------------------------------------------- building blocks for maps
+  /** A fuel barrel, a wooden crate or a gas pump here (see world/hazards.js: they blow up or burn). */
+  hazard(k, x, z, yaw = 0, y = 0) { (this.hazardSpots ||= []).push({ k, x, z, yaw, y }); }
+  /** The same, only where nothing of the map is already standing (call it last in build). */
+  hazardIfClear(k, x, z, yaw = 0, r = 0.75) {
+    if (this.near(x - r, 0.05, z - r, x + r, 2, z + r).some((c) => !c.off && x + r > c.min.x && x - r < c.max.x && z + r > c.min.z && z - r < c.max.z)) return false;
+    this.hazard(k, x, z, yaw);
+    return true;
+  }
+
   /** Visible object owned by the map (removed on unload). Tracks its materials for the graphics presets. */
   add(obj, { quality = true, grime = true } = {}) {
     this.root.add(obj);

@@ -295,7 +295,7 @@ export class StalkerFight {
     this.ui.hunt = document.createElement('div');
     this.ui.hunt.id = 'vs-hunt';
     this.ui.hunt.className = 'hidden';
-    this.ui.hunt.innerHTML = '<b>15</b><span>The Stalker is hiding in the treetops. Find it and shoot it before it finds you.</span>';
+    this.ui.hunt.innerHTML = `<b>15</b><span>The Stalker is hiding ${this.G.map.def?.perchHide || 'in the treetops'}. Find it and shoot it before it finds you.</span>`;
     document.getElementById('hud').appendChild(this.ui.hunt);
   }
 
@@ -385,7 +385,7 @@ export class StalkerFight {
     this.cine = false;
     this.ui.cine.classList.add('hidden');
     document.body.classList.remove('vs-cine');
-    if (!quiet) this.mode.banner('Bring it down', 'It leaps and it hides in the trees. Keep looking up.', 4);
+    if (!quiet) this.mode.banner('Bring it down', `It leaps and it hides ${this.G.map.def?.perchIn || 'in the trees'}. Keep looking up.`, 4);
   }
 
   updateCine(dt) {
@@ -688,7 +688,7 @@ export class StalkerFight {
     const n = 2 + Math.floor(Math.random() * 2);
     let got = 0;
     for (let k = 0; k < n; k++) if (this.mode.spawnZombie({ minion: true })) got++;
-    for (const id of this.mode.players()) this.mode.sendPop(id, got ? `It went for the trees. ${got} of the dead came out of the fog` : 'It went for the trees', 'info');
+    for (const id of this.mode.players()) this.mode.sendPop(id, got ? `It went for ${this.G.map.def?.perchGo || 'the trees'}. ${got} of the dead came out of the fog` : `It went for ${this.G.map.def?.perchGo || 'the trees'}`, 'info');
   }
 
   landed(a, ppl) {

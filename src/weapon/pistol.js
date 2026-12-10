@@ -75,6 +75,7 @@ export class Pistol {
     this.casings = new Casings(mainScene, this.gun.materials.brass, audio);
 
     // ---- state ----
+    this.magSize = W.magSize;      // VS Undead's workbench: an extended magazine
     this.mag = W.magSize;
     this.chambered = true;
     this.reserve = W.startReserve;
@@ -168,7 +169,7 @@ export class Pistol {
     const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
     dir.addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
     const muzzle = this.muzzleWorld(new THREE.Vector3());
-    this.onFire(origin, dir, muzzle);
+    this.onFire(origin, dir, muzzle, this.quiet ? { quiet: true } : undefined);
 
     // Recoil: camera + viewmodel
     const rc = W.recoil, adsMul = lerp(1, 0.7, this.ads);
@@ -178,7 +179,7 @@ export class Pistol {
     this.kickSide.kick((Math.random() - 0.5) * 0.4);
     this.kickRoll.kick((Math.random() - 0.3) * 2.2);
     this.player.fovKick = 1.2;
-    this.audio.play('shot');
+    this.audio.play(this.quiet ? 'suppressed' : 'shot');
     this.flash.visible = true;
     this.flash.material.rotation = Math.random() * Math.PI * 2;
     this.flash.scale.setScalar(0.08 + Math.random() * 0.06);
@@ -190,7 +191,7 @@ export class Pistol {
 
   tryReload() {
     if (this.busy || this.sprint > 0.5) return;
-    if (this.mag >= W.magSize) return;
+    if (this.mag >= this.magSize) return;
     if (!AMMO.has('pistol')) { this.audio.play('dry'); return; }
     const empty = this.slideLocked;
     this.anim.play(empty ? CLIPS.reloadEmpty : CLIPS.reload, (e) => this.onAnimEvent(e));
@@ -213,7 +214,7 @@ export class Pistol {
       }
       case 'magIn': {
         this.audio.play('magIn');
-        const take = AMMO.take('pistol', W.magSize);
+        const take = AMMO.take('pistol', this.magSize);
         this.mag = take;
         break;
       }
@@ -285,7 +286,7 @@ export class Pistol {
     // ---- muzzle flash ----
     const flashOn = ft < 0.035;
     this.flash.visible = flashOn;
-    this.flame.visible = ft < 0.022;
+    this.flame.visible = ft < 0.022 && !this.quiet;
     this.flash.material.opacity = flashOn ? 1 - ft / 0.035 * 0.5 : 0;
     this.flashLightVM.intensity = flashOn ? 3 : 0;
     this.flashLightVM.position.set(0.1, -0.05, -0.55);

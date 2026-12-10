@@ -181,12 +181,12 @@ export class AutoGun {
         const a = (i / S.pellets) * Math.PI * 2 + Math.random() * 0.8;
         const r = i === 0 ? Math.random() * spread * 0.3 : spread * (0.45 + Math.random() * 0.55);
         const d = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
-        this.onFire(origin, d, muzzle, { energy: S.energy, impulse: S.impulse, size: S.size, glowSize: S.glow, pellet: true, shot, speed: S.speed, range: S.range, life: 0.6 });
+        this.onFire(origin, d, muzzle, { energy: S.energy, impulse: S.impulse, size: S.size, glowSize: S.glow, pellet: true, shot, speed: S.speed, range: S.range, life: 0.6, quiet: !!S.quiet });
       }
     } else {
       const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * spread;
       const d = fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
-      this.onFire(origin, d, muzzle, { energy: S.energy, impulse: S.impulse, speed: S.speed, range: S.range, life: 1.6, size: S.size, glowSize: S.glow });
+      this.onFire(origin, d, muzzle, { energy: S.energy, impulse: S.impulse, speed: S.speed, range: S.range, life: 1.6, size: S.size, glowSize: S.glow, quiet: !!S.quiet });
     }
     // recoil climbs a little through a long burst
     const adsMul = lerp(1, 0.6, this.ads), climb = 1 + bloom * 0.4;
@@ -196,7 +196,7 @@ export class AutoGun {
     this.player.fovKick = S.pellets ? 2.2 : 0.6;
     this.audio.play(S.sound);
     this.flash.material.rotation = Math.random() * Math.PI * 2;
-    this.flash.scale.setScalar((S.pellets ? 0.16 : 0.1) + Math.random() * 0.06);
+    this.flash.scale.setScalar(((S.pellets ? 0.16 : 0.1) + Math.random() * 0.06) * (S.quiet ? 0.45 : 1));
     this.flame.rotation.z = Math.random() * Math.PI;
     this.flame.scale.set(0.8 + Math.random() * 0.5, 0.7 + Math.random() * 0.6, 1);
     this.eject();
@@ -248,7 +248,7 @@ export class AutoGun {
     const ft = this.fireT;
     const flashOn = ft < 0.035;
     this.flash.visible = flashOn;
-    this.flame.visible = ft < 0.025;
+    this.flame.visible = ft < 0.025 && !this.S.quiet;
     this.flash.material.opacity = flashOn ? 1 - ft / 0.035 * 0.5 : 0;
     this.flashLightVM.intensity = flashOn ? 3 : 0;
     this.flashLightVM.position.set(0.05, -0.02, -0.8);

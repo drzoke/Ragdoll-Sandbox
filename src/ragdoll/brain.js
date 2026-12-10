@@ -58,6 +58,8 @@ export class Brain {
   /** Floor height under the pelvis (multi-storey maps): eased over small steps, instant after a fall. */
   updateGround(pp, dt) {
     const g = WORLD.groundAt(pp.x, pp.z, pp.y - 0.05);
+    // going up stairs: the floor rises ahead of the pelvis for a moment (don't take that for a fall)
+    this.climbT = g > this.gy + 0.05 && dt ? 0.6 : Math.max(0, (this.climbT || 0) - (dt || 0));
     if (Math.abs(g - this.gy) > 0.6 || !dt) this.gy = g;
     else this.gy += (g - this.gy) * Math.min(1, dt * 10);
   }
@@ -128,7 +130,7 @@ export class Brain {
     } else switch (this.state) {
       case 'stand': {
         const mustFall = support < 0.33 || Math.min(capL, capR) < 0.2 || h.consciousness < 42 || h.pain > 90 || h.paralyzed;
-        const tipped = pelvisPos.y - this.gy < 0.62 || pelvisUp.y < 0.5;
+        const tipped = pelvisPos.y - this.gy < (this.climbT > 0 ? 0.32 : 0.62) || pelvisUp.y < 0.5;
         if (mustFall || tipped) { this.fall(); break; }
         this.updateStand(dt, pose, { capL, capR, armL, armR, support, awake, painF });
         break;

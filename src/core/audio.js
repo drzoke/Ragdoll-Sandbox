@@ -475,6 +475,31 @@ export class Audio {
       case 'ring': this._tone(t, 3800, 3.2, { gain: 0.05, endFreq: 3700 }); this._tone(t, 5100, 2.4, { gain: 0.02, endFreq: 5050 }); break;
       case 'stick': this._noise(t, 0.08, { freq: 700, gain: 0.6, decay: 0.07 }); this._tone(t + 0.02, 260, 0.08, { gain: 0.12, type: 'square', endFreq: 180 }); break;
       case 'beep': this._tone(t, 2300, 0.07, { gain: 0.08, type: 'square' }); break;
+      case 'bloodmoon':   // a deep toll and a low swell under it
+        for (const [f, g] of [[98, 0.2], [147, 0.1], [196, 0.07], [311, 0.04]]) this._tone(t, f, 4.5, { gain: g, endFreq: f * 0.985 });
+        this._tone(t, 49, 4, { gain: 0.25, type: 'sawtooth', endFreq: 41 });
+        this._noise(t, 3.5, { freq: 220, gain: 0.35, attack: 1.2, decay: 2.2, toReverb: true });
+        this._tone(t + 1.4, 392, 2.6, { gain: 0.05, type: 'triangle', endFreq: 370 });
+        break;
+      case 'ping': this._tone(t, 1480, 0.16, { gain: 0.09, type: 'triangle', endFreq: 1480 }); this._tone(t + 0.1, 1975, 0.25, { gain: 0.08, type: 'triangle', endFreq: 1975 }); break;
+      case 'radio':   // a quick radio squelch before a callout
+        this._noise(t, 0.09, { type: 'bandpass', freq: 2600, q: 1.5, gain: 0.35, decay: 0.08 });
+        this._tone(t + 0.02, 1150, 0.08, { gain: 0.05, type: 'square', endFreq: 1100 });
+        this._noise(t + 0.55, 0.12, { type: 'bandpass', freq: 3000, q: 1.2, gain: 0.25, decay: 0.1 });
+        break;
+      case 'wood': this._noise(t, 0.12, { type: 'bandpass', freq: 700, q: 1.4, gain: 0.8, decay: 0.1 }); this._tone(t, 180, 0.09, { gain: 0.25, type: 'triangle', endFreq: 120 }); break;
+      case 'woodBreak':
+        this._noise(t, 0.35, { type: 'bandpass', freq: 900, q: 0.9, gain: 1.0, decay: 0.3, toReverb: true });
+        for (let i = 0; i < 5; i++) this._noise(t + i * 0.04 + Math.random() * 0.03, 0.06, { type: 'bandpass', freq: 1400 + Math.random() * 1600, q: 3, gain: 0.4, decay: 0.05 });
+        this._tone(t, 110, 0.2, { gain: 0.35, endFreq: 60 });
+        break;
+      case 'sandbag': this._noise(t, 0.18, { freq: 260, gain: 0.8, decay: 0.16 }); this._noise(t, 0.1, { type: 'bandpass', freq: 1600, q: 1, gain: 0.18, decay: 0.08 }); break;
+      case 'spike': this._noise(t, 0.1, { freq: 500, gain: 0.8, decay: 0.08 }); this._tone(t, 900, 0.1, { gain: 0.06, type: 'triangle', endFreq: 700 }); break;
+      case 'suppressed': this._noise(t, 0.1, { type: 'bandpass', freq: 900, q: 0.9, gain: 0.5, decay: 0.08 }); this._noise(t, 0.05, { type: 'highpass', freq: 4000, gain: 0.15, decay: 0.03 }); this._tone(t, 140, 0.07, { gain: 0.25, endFreq: 70 }); break;
+      case 'bat': this._noise(t, 0.12, { freq: 650, gain: 1.0, decay: 0.1, toReverb: true }); this._tone(t, 160, 0.12, { gain: 0.6, type: 'triangle', endFreq: 70 }); this._noise(t, 0.04, { type: 'bandpass', freq: 1800, q: 2, gain: 0.3, decay: 0.03 }); break;
+      case 'swingHeavy': this._noise(t, 0.32, { type: 'bandpass', freq: 700 + Math.random() * 200, q: 1.3, gain: 0.55, attack: 0.1, decay: 0.26 }); break;
+      case 'katana': this._noise(t, 0.2, { type: 'highpass', freq: 3600, gain: 0.35, attack: 0.04, decay: 0.16 }); this._tone(t, 2600, 0.18, { gain: 0.03, endFreq: 3400 }); break;
+      case 'burn': this._noise(t, 1.2, { type: 'bandpass', freq: 700, q: 0.6, gain: 0.35, attack: 0.2, decay: 1.0 }); break;
       case 'scream':
         this._tone(t, 520, 1.3, { gain: 0.16, type: 'sawtooth', endFreq: 380 });
         this._tone(t + 0.02, 790, 1.2, { gain: 0.09, type: 'sawtooth', endFreq: 560 });

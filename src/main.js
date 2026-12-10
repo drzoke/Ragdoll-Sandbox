@@ -29,6 +29,8 @@ import { Defibrillator } from './weapon/defib.js';
 import { SpawnMenu } from './ui/spawnmenu.js';
 import { FloorPicker } from './ui/floorpicker.js';
 import { TitleScene } from './ui/title.js';
+import { Camp } from './ui/camp.js';
+import { PLAYER_COLORS } from './net/avatar.js';
 import { GrenadeTool } from './weapon/grenade.js';
 import { Explosives } from './weapon/explosives.js';
 import { ThrowArc } from './weapon/trajectory.js';
@@ -46,11 +48,14 @@ import { PlayerVitals } from './player/vitals.js';
 import { benchmark, LEVEL_NAMES, savePerfCap } from './core/bench.js';
 import { Net } from './net/net.js';
 import { Chat } from './ui/chat.js';
+import { Pings } from './ui/pings.js';
 import { Vehicles } from './vehicle/vehicles.js';
 import { Saves } from './ui/saves.js';
 import { AutoGun } from './weapon/autogun.js';
 import { AUTO_MATERIALS } from './weapon/modelAuto.js';
 import { Gadgets, PlaceTool, GADGET_MATERIALS } from './mode/gadgets.js';
+import { Hazards, HAZARD_MATERIALS } from './world/hazards.js';
+import { WORKBENCH_MATERIALS } from './mode/workbench.js';
 import { LoadingScreen } from './ui/loading.js';
 import { Inventory } from './ui/inventory.js';
 import { UndeadMode } from './mode/undead.js';
@@ -115,7 +120,7 @@ let skyShareT = 10;
 function applySky(blend = 0) {
   if (net.guest || undead?.active) return;
   const t = settings.get('skyTime') || 'day';
-  sky.set({ hour: t === 'cycle' ? undefined : SKY_TIMES[t] ?? 12, cycle: t === 'cycle', weather: settings.get('skyWeather') || 'clear' }, blend);
+  sky.set({ hour: t === 'cycle' ? undefined : SKY_TIMES[t] ?? 12, cycle: t === 'cycle', weather: settings.get('skyWeather') || 'clear', blood: 0 }, blend);
   shareSky(blend);
 }
 /** Host: the room's sky (on a change, and now and then while the day and night cycle runs). */
@@ -132,7 +137,7 @@ build.onChange = (op) => net.emit({ t: 'build', op });     // a host's building 
 const net = new Net({
   scene, camera, physics, ragdolls, gore, hud, audio, settings,
   get player() { return player; }, get ballistics() { return ballistics; }, get explosives() { return explosives; }, get grab() { return grab; },
-  get tools() { return tools; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
+  get tools() { return tools; }, get hazards() { return hazards; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
   version: document.getElementById('version')?.textContent.trim() || 'dev',
   getMap: () => map, loadMap: (id) => loadMap(id), cleanUp: (silent) => cleanUp(silent), removeAll: () => removeAllRagdolls(),
   timeScale: () => world.timeScale,
@@ -140,6 +145,8 @@ const net = new Net({
   hurtMe: (dmg, opts) => { if (playing && !titleMode) vitals.hurt(dmg, opts); },
   onLeft: () => { shownTimeScale = world.timeScale; hud.setTimeScale(world.timeScale); applySky(2); },
   onChat: (m) => chat.add(m.n, m.c, m.s),
+  onPing: (m) => pings.show({ ...m, me: m.id === net.me?.id }),
+  onLobby: (p, m) => onLobbyMsg(p, m),
   onSystem: (text) => chat.system(text),
   onVs: (e) => undead.onVs(e),
   onVsMe: (m) => undead.onMine(m),
@@ -165,10 +172,12 @@ function makeButtons() {
 }
 makeButtons();
 
+let hazards = null;     // the barrels and crates (made further down)
 function cleanUp(silent = false) {
   if (grab.held?.kind === 'gib') grab.release();
   gore.clear(); ballistics.clear(); explosives.clear(); pistol.casings.clear(); shotgun.hulls.clear(); sniper.casings.clear(); musket.smoke.clear(); minigun.casings.clear();
   map.onCleanUp?.();   // e.g. broken windows go back in
+  hazards?.reset();    // and the barrels and crates
   if (title) title.dirty = true;   // the title screen's blood went too: rebuild it next time
   if (!silent) hud.toast('Cleaned up');
   net.cleanedUp();
@@ -189,7 +198,7 @@ ragdolls.onDispose = (r) => ballistics.dropPins(r);
 const myShot = (opts = {}) => (undead?.active ? { ...opts, energy: (opts.energy ?? 1) * undead.shotMul() } : opts);
 const pistol = new Pistol({
   mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment,
-  onFire: (o, d, muzzle) => ballistics.fire(o, d, muzzle, myShot()),
+  onFire: (o, d, muzzle, opts) => ballistics.fire(o, d, muzzle, myShot(opts)),
 });
 const grab = new GrabTool({ mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, physics, ragdolls, gore, hud });
 const shotgun = new Shotgun({
@@ -211,6 +220,7 @@ const fists = new Fists({ mainCamera: camera, player, audio, environment: scene.
 // close-range tools: they hit the same things bullets do, and show their target in the x-ray
 const near = { mainCamera: camera, player, audio, environment: scene.environment, gore, hud, targets: () => ballistics.targets(), onTarget: (r) => { ballistics.lastTarget = r; } };
 const machete = new Machete(near);
+const katana = new Machete({ ...near, kind: 'katana' }), bat = new Machete({ ...near, kind: 'bat' });
 const chainsaw = new Chainsaw(near);
 const medkit = new Medkit(near);
 const defib = new Defibrillator({ ...near, mainScene: scene });
@@ -242,25 +252,31 @@ const rifle = new AutoGun('rifle', autoOpts), smg = new AutoGun('smg', autoOpts)
 let undead = null;     // VS Undead (made further down)
 const gadgets = new Gadgets({ scene, map, ragdolls, audio });
 gadgets.explosives = explosives; gadgets.ballistics = ballistics;
-const placeOpts = { mainCamera: camera, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
+gadgets.physics = physics; gadgets.gore = gore; gadgets.ear = () => player.pos;
+// fuel barrels, crates and gas pumps on the maps: they blow up and burn
+hazards = new Hazards({ scene, map, physics, audio, gore, explosives, ragdolls, player });
+hazards.onNet = (e) => net.emit({ t: 'hz', ...e });
+hazards.load(map.hazardSpots);
+const placeOpts = { mainCamera: camera, mainScene: scene, gadgets, player, audio, environment: scene.environment, map, onPlace: (kind, pos, yaw) => undead.placeGadget(kind, pos, yaw) };
 const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('sentry', placeOpts);
+const boardsTool = new PlaceTool('boards', placeOpts), sandbagTool = new PlaceTool('sandbags', placeOpts), spikeTool = new PlaceTool('spikes', placeOpts);
 const minigun = new Minigun(autoOpts), bow = new Bow(autoOpts), snowball = new SnowballTool(autoOpts);
 const editor = new MapEditor({ ...autoOpts, layer: build, hud });
-for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
+for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
 trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); trackMaterials(ZOMBIE_SKIN, { grime: false }); trackMaterials(ZOMBIE_JOINT, { grime: false });
 trackMaterials(pistol.gun.root); trackMaterials(grab.gadget.root); trackMaterials(shotgun.gun.root); trackMaterials(sniper.gun.root); trackMaterials(sniper.mag); trackMaterials(musket.gun.root); for (const t of throwTools) trackMaterials(t.model.root);
 trackMaterials(explosives.template.root);
 for (const g of [rifle, smg, autoShotgun]) trackMaterials(g.gun.root);
-for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
-trackMaterials(machete.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
+for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATERIALS), ...Object.values(HAZARD_MATERIALS), ...Object.values(WORKBENCH_MATERIALS), ...Object.values(PROP_MATERIALS)]) trackMaterials(m);
+trackMaterials(machete.model.root); trackMaterials(katana.model.root); trackMaterials(bat.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
 for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
 grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, chainsaw, minigun, bow, snowball, editor];
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, katana, bat, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -291,6 +307,7 @@ function loadMap(id) {
   ragdolls.clear(ragdolls.keep);
   cleanUp(true);
   map.load(def);
+  hazards.load(map.hazardSpots);
   sky.onMapLoaded(def);
   makeButtons();
   player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw);
@@ -334,13 +351,15 @@ spawnMenu.onRemoveVehicles = () => {
 
 // ---- VS Undead (see mode/undead.js): co-op zombie waves on the Dead Field ----
 undead = new UndeadMode({
-  scene, camera, map, ragdolls, player, vitals, audio, hud, net, toolbox, tools, pistol, explosives, ballistics, gadgets, physics, settings, gore, input,
+  scene, camera, map, ragdolls, player, vitals, audio, hud, net, toolbox, tools, pistol, explosives, ballistics, gadgets, hazards, physics, settings, gore, input,
   loadMap: (id) => loadMap(id),
   setOverlay: (open) => onToolboxChange(open),
   exitToTitle: () => loading.run({ sub: 'Back to the sandbox' }, () => showTitle(), ['Burying the dead', 'Preparing the shaders', 'Almost there']),
   titleMode: () => titleMode,
 });
 gadgets.onRemove = () => { undead.dirty = true; };
+gadgets.onChange = () => { undead.dirty = true; };
+gadgets.onFx = (snd, p, big) => net.emit({ t: 'vs', fx: 'gx', s: snd, p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], b: big ? 1 : 0 });
 sky.isHost = () => !net.guest;
 sky.onBolt = (b) => net.emit({ t: 'sky', bolt: b });
 undead.sky = sky;
@@ -353,23 +372,144 @@ undead.onFriendEnter = () => loading.after({ sub: 'Entering the Dead Field' });
 undead.onFriendLeave = () => loading.after({ sub: 'Back to the sandbox' });
 // ---- the inventory (I): your figure with its armour, ammo, points and items ----
 const inventory = new Inventory({ toolbox, tools, vitals, net, settings, audio, setOverlay: (open) => onToolboxChange(open), get undead() { return undead; } });
-explosives.onBlast = (c, owner) => { if (undead.active) undead.boss?.onBlast(c, owner); };
+explosives.onBlast = (c, owner) => { hazards.blast(c); if (undead.active) { undead.boss?.onBlast(c, owner); gadgets.blast(c); } };
 gadgets.extraFoes = () => (undead.boss?.targetable ? [undead.boss.foe] : null);
 gadgets.onBlow = (p) => net.emit({ t: 'boom', id: -1, p: [p.x, p.y, p.z] });
+// co-op pings (middle click) and radio callouts (Y, then 1-6)
+const pings = new Pings({ camera, audio, chat, map, ballistics, player, getName: () => 'You' });
+pings.send = (m) => { if (net.active) net.sendPing(m); else pings.show({ ...m, n: 'You', c: '#ffd166', me: true }); };
+pings.extra = () => {
+  if (!undead.active) return [];
+  const out = [{ meshes: [undead.merchant.root], label: 'Merchant' }];
+  if (undead.power?.root?.visible) out.push({ meshes: [undead.power.root], label: 'Power Machine' });
+  for (const v of undead.views.values()) out.push({ meshes: [v.model.root], label: 'Supply crate' });
+  return out;
+};
+/** The VS Undead map picked in the Maps menu. */
+const vsMapId = () => (MAP_BY_ID[settings.get('vsMap')]?.vs ? settings.get('vsMap') : 'cemetery');
 /** Out of VS Undead, back to a sandbox map. */
 function leaveUndead() {
   if (!undead.active) return;
   undead.stop();
-  if (!net.guest && map.def?.id === 'cemetery') loadMap(MAP_BY_ID[settings.get('map')] && !MAP_BY_ID[settings.get('map')].hidden ? settings.get('map') : MAPS[0].id);
+  if (!net.guest && map.def?.vs) loadMap(MAP_BY_ID[settings.get('map')] && !MAP_BY_ID[settings.get('map')].hidden ? settings.get('map') : MAPS[0].id);
 }
-document.getElementById('vs-play').addEventListener('click', () => {
+// The VS Undead menu: the title screen switches over to it (and back with Sandbox). Behind it a
+// campfire (ui/camp.js) with a ragdoll by it for everyone in the room. Alone, Play shows the map
+// cards and a card starts the game; in a room, Play opens the lobby (Multiplayer): everyone readies
+// up, the host picks the map and presses Start. Then the fire goes out and the game loads.
+let zmMenu = false;
+const camp = new Camp({ audio });
+const lobby = { ready: new Set(), map: null, live: false };     // live: a game was started from it
+function setZombieMenu(on) {
+  zmMenu = on;
+  menu.classList.toggle('zm', on && menu.classList.contains('title'));
+  closePanel();
+  if (on) { camp.relight(); renderLobby(); }
+  lobbyShare();
+}
+const inRoom = () => net.active && !net.joining;
+const lobbyMap = () => (MAP_BY_ID[lobby.map]?.vs ? lobby.map : vsMapId());
+function lobbyPeople() {
+  if (!inRoom()) return [{ id: 0, name: mpName(), color: PLAYER_COLORS[0], ready: null }];
+  return [{ ...net.me }, ...net.players.values()].sort((a, b) => a.id - b.id).map((p) => ({ id: p.id, name: p.name, color: p.color, ready: lobby.live ? null : lobby.ready.has(p.id), host: p.id === 1, me: p.id === net.me?.id }));
+}
+/** Host: who is ready, which map, and whether the VS Undead menu is up (friends switch to it too). */
+function lobbyShare() {
+  if (!net.host) return;
+  for (const id of [...lobby.ready]) if (id !== net.me.id && !net.players.has(id)) lobby.ready.delete(id);
+  net.lobbySend({ s: { r: [...lobby.ready], m: lobbyMap(), z: zmMenu && titleMode ? 1 : 0 } });
+}
+function onLobbyMsg(p, m) {
+  if (p) {                                         // host: a friend readied up (or not)
+    if (m.r) lobby.ready.add(p.id); else lobby.ready.delete(p.id);
+    lobbyShare(); renderLobby();
+    return;
+  }
+  if (m.s) {                                       // friend: the host's lobby
+    lobby.ready = new Set(m.s.r || []); lobby.map = m.s.m;
+    if (m.s.z && titleMode && !zmMenu) setZombieMenu(true);
+    renderLobby();
+  }
+  if (m.go) {                                      // friend: the host started: the fire goes out
+    lobby.ready.clear(); lobby.live = true;
+    net.hostLink?.grace?.(45000);                  // the host's game goes quiet while it builds the map
+    if (titleMode && zmMenu) { closePanel(); menu.classList.add('zm-out'); camp.douse(() => menu.classList.remove('zm-out')); }
+    renderLobby();
+  }
+}
+/** Start VS Undead on a map: lock the mouse (inside the click), the fire goes out, then it loads. */
+function startVs(vsId) {
+  settings.set('vsMap', vsId);
+  vehicles.exit(true);
+  closePanel();
+  lobby.ready.clear(); lobby.live = true;
+  document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
+  const load = () => loading.run({ sub: `Entering ${vsId === 'cemetery' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  if (zmMenu) camp.douse(load); else load();
+}
+document.getElementById('vs-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); setZombieMenu(true); });
+document.getElementById('zm-back').addEventListener('click', () => { audio.unlock(); audio.play('click'); setZombieMenu(false); });
+document.getElementById('zm-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); openPanel(inRoom() ? 'mp' : 'vsmaps'); });
+document.getElementById('zm-join').addEventListener('click', () => { audio.unlock(); audio.play('click'); document.getElementById('play').click(); });
+// the lobby (the Multiplayer tab of the VS Undead menu, in a room)
+const lobbyEl = { maps: document.getElementById('lobby-maps'), list: document.getElementById('lobby-players'), ready: document.getElementById('lobby-ready'), start: document.getElementById('lobby-start'), note: document.getElementById('lobby-note') };
+function renderLobby() {
+  const people = lobbyPeople();
+  camp.setPeople(people);
+  document.querySelector('#zm-play em').textContent = inRoom() ? 'lobby' : 'pick a map';
+  if (!inRoom()) return;
+  const cur = lobbyMap(), host = net.host;
+  lobbyEl.maps.innerHTML = MAPS.filter((m) => m.vs).map((m) => `<button class="lobby-map${m.id === cur ? ' on' : ''}" data-lmap="${m.id}"${host ? '' : ' disabled'}><div class="art">${MAP_ART[m.id] || ''}</div><b>${m.name}</b></button>`).join('');
+  lobbyEl.list.innerHTML = people.map((p) => `<li><i style="background:${esc(p.color)}"></i>${esc(p.name)}${p.host ? ' <em>host</em>' : ''}${p.me ? ' <em>you</em>' : ''}<span class="${p.ready ? 'rdy' : 'nrdy'}">${p.ready ? '✔ Ready' : 'Not ready'}</span></li>`).join('');
+  const meReady = lobby.ready.has(net.me?.id);
+  lobbyEl.ready.textContent = meReady ? 'Not ready' : 'Ready up';
+  lobbyEl.ready.classList.toggle('on', meReady);
+  const waiting = people.filter((p) => !p.ready).length;
+  lobbyEl.start.classList.toggle('hidden', !host);
+  lobbyEl.start.disabled = waiting > 0 || undead.active;
+  lobbyEl.note.textContent = undead.active ? 'A game is on: join it from the menu.' : host
+    ? (waiting ? `Waiting for ${waiting} ${waiting === 1 ? 'player' : 'players'} to ready up.` : 'Everyone is ready: press Start.')
+    : (waiting ? 'Ready up. The host picks the map and starts the game.' : 'Everyone is ready: waiting for the host to start.');
+}
+lobbyEl.ready.addEventListener('click', () => {
+  audio.unlock(); audio.play('click');
+  const id = net.me?.id, on = !lobby.ready.has(id);
+  if (on) lobby.ready.add(id); else lobby.ready.delete(id);
+  if (net.host) lobbyShare(); else net.lobbyReady(on);
+  renderLobby();
+});
+lobbyEl.maps.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-lmap]');
+  if (!b || !net.host) return;
+  audio.unlock(); audio.play('click');
+  lobby.map = b.dataset.lmap; settings.set('vsMap', lobby.map);
+  lobbyShare(); renderLobby();
+});
+lobbyEl.start.addEventListener('click', () => {
+  audio.unlock();
+  if (!net.host || lobbyPeople().some((p) => !p.ready) || undead.active) { audio.play('deny'); return; }
+  audio.play('click');
+  const m = lobbyMap();
+  net.lobbySend({ go: 1, m });
+  startVs(m);
+});
+const VS_TAGS = {
+  cemetery: ['Open field', 'Thick fog', 'Dead trees', 'Dry grass burns'],
+  highway: ['Gas pumps blow up', 'A roof to hold', 'Store and diner', 'Dry grass burns'],
+};
+function renderVsMaps() {
+  const last = vsMapId();
+  document.getElementById('vs-map-list').innerHTML = MAPS.filter((m) => m.vs).map((m) => `<button class="map-card" data-vsmap="${m.id}">
+    <div class="art">${MAP_ART[m.id] || ''}</div><div class="txt"><b>${m.name}${m.id === last ? ' <span class="cur">last played</span>' : ''}</b><p>${m.desc}</p>
+    <div class="tags">${(VS_TAGS[m.id] || []).map((t) => `<span>${t}</span>`).join('')}</div></div></button>`).join('');
+}
+document.getElementById('vs-map-list').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-vsmap]');
+  if (!b) return;
   audio.unlock();
   if (net.guest) { audio.play('deny'); hud.toast('Only the host can start VS Undead in this room'); return; }
   audio.play('click');
-  vehicles.exit(true);
-  closePanel();
-  document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
-  loading.run({ sub: 'Entering the Dead Field' }, () => undead.start(), ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  startVs(b.dataset.vsmap);
 });
 
 // ------------------------------------------------------------------ menu / pointer lock
@@ -385,6 +525,8 @@ let titleMode = true;
 const playLabel = document.querySelector('#play span');
 function setMenuMode(mode) {
   menu.classList.toggle('title', mode === 'title');
+  menu.classList.toggle('zm', mode === 'title' && zmMenu);
+  if (mode === 'title' && zmMenu) { lobby.live = false; camp.relight(); renderLobby(); }
   menu.classList.toggle('pause', mode === 'pause');
   document.body.classList.toggle('title', mode === 'title');
   playLabel.textContent = mode === 'title' ? 'Play' : 'Resume';
@@ -414,13 +556,16 @@ function showTitle() {
 }
 // side panels: Settings, Controls, What's new
 const panel = document.getElementById('m-panel');
-const PANEL_TITLES = { maps: 'Maps', saves: 'Saves', mp: 'Multiplayer', settings: 'Settings', keys: 'Controls', news: "What's new" };
+const PANEL_TITLES = { vsmaps: 'Pick a map', maps: 'Maps', saves: 'Saves', mp: 'Multiplayer', settings: 'Settings', keys: 'Controls', news: "What's new" };
 // map picker: a card per map (picture, name, what's there); picking one loads it and starts playing
 const MAP_ART = {
   blank: '<svg viewBox="0 0 160 90"><rect width="160" height="90" fill="#8d949b"/><path d="M0 50h160v40H0z" fill="#6f767d"/><g stroke="#5f666d" stroke-width="1"><path d="M0 58h160M0 68h160M0 80h160M20 50L-10 90M50 50l-15 40M80 50v40M110 50l15 40M140 50l30 40"/></g><g fill="none" stroke="#5fe08a" stroke-width="2" stroke-dasharray="4 3"><rect x="62" y="30" width="26" height="24"/></g><rect x="92" y="38" width="16" height="16" fill="#c9493f"/><rect x="48" y="42" width="12" height="12" fill="#3f74c9"/><path d="M110 54l20-14v14z" fill="#e0b83a"/></svg>',
   range: '<svg viewBox="0 0 160 90"><rect width="160" height="90" fill="#8d949b"/><path d="M0 52h160v38H0z" fill="#6f767d"/><g stroke="#5f666d" stroke-width="1"><path d="M0 60h160M0 70h160M0 82h160M20 52L-10 90M50 52l-15 38M80 52v38M110 52l15 38M140 52l30 38"/></g><rect x="22" y="40" width="22" height="16" fill="#c9ccd0"/><rect x="104" y="34" width="34" height="22" fill="#b8bcc1"/><path d="M60 56h14v-5h12v-5h12v10" fill="#d6d9dc"/><circle cx="78" cy="38" r="4" fill="#7f8286"/><rect x="74" y="42" width="8" height="12" rx="2" fill="#7f8286"/></svg>',
   tower: '<svg viewBox="0 0 160 90"><defs><linearGradient id="mt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb7c9"/><stop offset="1" stop-color="#d4dde3"/></linearGradient></defs><rect width="160" height="90" fill="url(#mt-sky)"/><g fill="#8a96a1"><rect x="4" y="44" width="18" height="40"/><rect x="24" y="52" width="14" height="32"/><rect x="118" y="40" width="16" height="44"/><rect x="136" y="50" width="20" height="34"/></g><rect x="56" y="8" width="44" height="76" fill="#3e5566"/><g fill="#7fa3bb" opacity=".8">' + Array.from({ length: 18 }, (_, i) => `<rect x="59" y="${11 + i * 4}" width="38" height="2.4"/>`).join('') + '</g><rect x="76" y="2" width="2" height="7" fill="#5a6670"/><circle cx="77" cy="2" r="1.4" fill="#e0414f"/><rect x="40" y="62" width="14" height="22" fill="#9aa4ad"/><rect x="102" y="58" width="14" height="26" fill="#9aa4ad"/><rect y="84" width="160" height="6" fill="#4b5157"/></svg>',
 };
+// the VS Undead maps (the map cards in the VS Undead menu)
+MAP_ART.cemetery = '<svg viewBox="0 0 160 90"><defs><linearGradient id="mc-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1420"/><stop offset=".7" stop-color="#2a3442"/><stop offset="1" stop-color="#4a5260"/></linearGradient><linearGradient id="mc-fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5c6674" stop-opacity="0"/><stop offset="1" stop-color="#6c7480" stop-opacity=".85"/></linearGradient></defs><rect width="160" height="90" fill="url(#mc-sky)"/><circle cx="122" cy="20" r="8" fill="#d9dfe6" opacity=".85"/><g fill="none" stroke="#151a20" stroke-width="2" stroke-linecap="round"><path d="M30 70V38M30 50l-9-10M30 46l8-12M38 34l4-6M21 40l-4-5"/><path d="M118 72V44M118 54l10-9M118 50l-7-10M128 45l3-6"/><path d="M76 66V50M76 56l-5-6M76 54l5-5" stroke-width="1.4"/></g><rect y="58" width="160" height="32" fill="#2c3024"/><g stroke="#6e6440" stroke-width="1.2">' + Array.from({ length: 40 }, (_, i) => `<path d="M${(i * 37) % 160} ${64 + (i * 13) % 24}l${i % 2 ? 2 : -2} -5"/>`).join('') + '</g><g stroke="#1c1f22" stroke-width="1.4"><path d="M0 60h50M6 56v8M18 56v8M30 56v8M42 56v8"/></g><rect y="44" width="160" height="34" fill="url(#mc-fog)"/><g fill="#6f9a5a"><circle cx="64" cy="64" r="2.2"/><circle cx="96" cy="66" r="2"/></g><g stroke="#6f9a5a" stroke-width="2" stroke-linecap="round"><path d="M64 66v8M62 68l-3 3M66 68l3 3M96 68v7M94 70l-3 2M98 70l3 2"/></g></svg>';
+MAP_ART.highway = '<svg viewBox="0 0 160 90"><defs><linearGradient id="mh-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1019"/><stop offset="1" stop-color="#24303e"/></linearGradient><radialGradient id="mh-glow" cx=".5" cy="0" r=".8"><stop offset="0" stop-color="#fff4dc" stop-opacity=".55"/><stop offset="1" stop-color="#fff4dc" stop-opacity="0"/></radialGradient></defs><rect width="160" height="90" fill="url(#mh-sky)"/><g fill="#e8eef4" opacity=".7"><circle cx="20" cy="10" r=".7"/><circle cx="60" cy="6" r=".6"/><circle cx="140" cy="14" r=".7"/><circle cx="100" cy="9" r=".5"/></g><rect y="62" width="160" height="28" fill="#2b2c2e"/><path d="M0 76h160" stroke="#c99f2e" stroke-width="1.2"/><g stroke="#cfcbbe" stroke-width="1"><path d="M8 84h14M40 84h14M72 84h14M104 84h14M136 84h14"/></g><rect x="6" y="40" width="42" height="22" fill="#a89e88"/><rect x="6" y="40" width="42" height="4" fill="#b3261c"/><rect x="12" y="49" width="12" height="9" fill="#d8f2e0" opacity=".75"/><rect x="28" y="50" width="6" height="12" fill="#2b2d31"/><path d="M50 62V44h1v18M52 44l6 -4" stroke="#6a6a6a" fill="none"/><rect x="56" y="30" width="56" height="6" fill="#e8e6e0"/><rect x="56" y="34" width="56" height="2" fill="#b3261c"/><rect x="56" y="36" width="56" height="26" fill="url(#mh-glow)"/><g fill="#e8e6e0"><rect x="62" y="36" width="2.4" height="26"/><rect x="104" y="36" width="2.4" height="26"/></g><g><rect x="72" y="50" width="5" height="10" fill="#f2f2ee"/><rect x="72" y="50" width="5" height="2.4" fill="#b3261c"/><rect x="90" y="50" width="5" height="10" fill="#f2f2ee"/><rect x="90" y="50" width="5" height="2.4" fill="#b3261c"/></g><rect x="118" y="44" width="38" height="18" rx="2" fill="#b9bcb8"/><rect x="118" y="54" width="38" height="2" fill="#9b2a2a"/><g fill="#ffe6c0" opacity=".7"><rect x="121" y="47" width="7" height="5"/><rect x="131" y="47" width="7" height="5"/><rect x="141" y="47" width="7" height="5"/></g><rect x="124" y="34" width="26" height="8" fill="#220a12"/><text x="137" y="40.5" font-family="sans-serif" font-size="6.5" font-weight="bold" fill="#ff3c6e" text-anchor="middle">DINER</text><path d="M2 76l10-2 2 2-2 2z" fill="#5a6e7c"/><rect x="20" y="66" width="20" height="6" rx="1.5" fill="#1c1a19"/><circle cx="114" cy="57" r="2.5" fill="#b02a20"/><rect x="111.5" y="57" width="5" height="5" fill="#b02a20"/></svg>';
 function renderMaps() {
   const cur = map.def?.id;
   document.getElementById('map-list').innerHTML = MAPS.filter((m) => !m.hidden).map((m) => `<button class="map-card${m.id === cur ? ' on' : ''}" data-map="${m.id}">
@@ -447,6 +592,7 @@ function openPanel(name) {
   if (panelName === name) { closePanel(); return; }
   panelName = name;
   if (name === 'maps') renderMaps();
+  if (name === 'vsmaps') renderVsMaps();
   if (name === 'mp') renderMp();
   if (name === 'saves') saves.render();
   panel.classList.remove('hidden');
@@ -545,7 +691,7 @@ function renderMp() {
   mpEl.hud.classList.toggle('hidden', !on);
   if (on) mpEl.hud.textContent = `Room ${net.code} · ${net.playerCount} player${net.playerCount > 1 ? 's' : ''}${net.guest ? ` · ${net.ping.toFixed(0)} ms` : ''}`;
 }
-net.onChange = () => renderMp();
+net.onChange = () => { renderMp(); if (!net.active) lobby.ready.clear(); renderLobby(); lobbyShare(); };
 setInterval(() => { if (net.guest) renderMp(); }, 2000);   // the ping
 mpEl.name.addEventListener('change', () => settings.set('mpName', mpEl.name.value.trim().slice(0, 16)));
 mpEl.host.addEventListener('click', () => { audio.unlock(); audio.play('click'); net.hostRoom(mpName()); });
@@ -1002,11 +1148,17 @@ function frame() {
   const cine = !!undead.boss?.cine;         // VS Undead: the boss's entrance plays like a cutscene
   player.update(dt, input, playing && !toolboxOpen && !touch.portrait && (!vitals.dead || vitals.downed) && !cine);   // downed: you crawl
   if (titleMode) title.update(dt);         // cinematic camera on the title screen
+  const showCamp = camp.dousing || (titleMode && zmMenu);
+  if (showCamp) camp.update(); else camp.last = 0;
+  if (camp.dousing) input.clear();
+  document.body.classList.toggle('camp', camp.dousing);
+  menu.classList.toggle('zm-live', titleMode && zmMenu && undead.active);
   player.aiming = false;                   // the gun in your hands sets it again
   // vehicles: the one you drive, cars rolling to a stop, hitting people; then the chase camera
   vehicles.update(dt, input, playing && !toolboxOpen && !touch.portrait && !vitals.dead);
   if (vehicles.driving) vehicles.updateCamera(dt);
   else if (vehicles.collidePlayer()) player.updateCamera(0, 0);
+  pings.update(dt, input, playing && !toolboxOpen && !chat.isOpen && !cine && !titleMode, (id) => net.players.get(id)?.avatar?.root.position);   // before the toolbox: 1-6 pick a callout while the list is open
   toolbox.update(dt, input, playing && (!vitals.dead || vitals.downed) && !vehicles.driving && !cine, wdt); // tools aim before the physics step
   net.update(dt);                          // multiplayer: other players, and a friend's copy of the host's world
   if (net.guest) ragdolls.updateReplica(wdt);
@@ -1014,6 +1166,7 @@ function frame() {
   ballistics.update(wdt, dt);
   explosives.update(wdt);
   gadgets.update(wdt, !net.guest);
+  hazards.update(wdt, !net.guest);
   // VS Undead: a friend whose host went away goes back to the sandbox
   if (undead.active && undead.fromHost && !net.guest) { undead.fromHost = false; leaveUndead(); }
   undead.update(dt);
@@ -1049,7 +1202,8 @@ function frame() {
   net.flush();                      // multiplayer: send this frame's updates
   map.cull(camera);
   updateBatches(scene, camera);     // ragdoll parts and the marks on them, drawn instanced
-  if (titleMode || (vitals.dead && !vitals.downed) || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
+  if (showCamp) camp.render(renderer, camera.aspect);
+  else if (titleMode || (vitals.dead && !vitals.downed) || vehicles.driving || undead.boss?.cine) graphics.render(null, null);
   else graphics.render(t.scene, t.camera);
   drawCalls = renderer.info.render.calls; renderer.info.reset();   // the whole frame's (shadows and view model included)
   if (thumbWanted) { const cb = thumbWanted; thumbWanted = null; cb(snapshotThumb()); }
@@ -1084,4 +1238,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, rifle, smg, autoShotgun, mineTool, sentryTool, batchStats, vitals, map, loadMap, MAPS, machete, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, pings, camp, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };

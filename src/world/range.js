@@ -40,5 +40,8 @@ export const RANGE = {
       t.repeat.set(Math.max(w, d) / 4, h / 4);
       map.block(w, h, d, x, h / 2, z, new THREE.MeshStandardMaterial({ map: t, roughness: 0.85 }), { walk: h < 2 });
     }
+    // fuel barrels and wooden crates (they blow up and burn; Clean up puts them back)
+    for (const [k, x, z, yaw, y] of [['barrel', 6, -12, 0], ['barrel', 6.7, -12.45, 0.4], ['barrel', 5.75, -11.35, 1], ['barrel', 14.5, 2, 0],
+      ['crate', -6, -14, 0.1], ['crate', -5.05, -14.15, -0.05], ['crate', -5.6, -14.05, 0.3, 0.85], ['barrel', -4.2, -13.5, 0], ['crate', 15.4, 2.6, 0.5]]) map.hazard(k, x, z, yaw, y || 0);
   },
 };

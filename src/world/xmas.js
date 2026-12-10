@@ -323,7 +323,7 @@ export function dressBrute(model, BM, on = true) {
 
 // ---------------------------------------------------------------- the season
 /** Where each map's tree goes: [x, y, z, yaw]. */
-const TREE_SPOTS = { range: [-9, 0, 2, 0.3], tower: [-7.5, 0.12, 13.5, 0.2], cemetery: [5.5, 0, -6.5, 0] };
+const TREE_SPOTS = { range: [-9, 0, 2, 0.3], tower: [-7.5, 0.12, 13.5, 0.2], cemetery: [5.5, 0, -6.5, 0], highway: [-2, 0, -17, 0] };
 const FLAKES = { minimum: 900, verylow: 1300, low: 2000, medium: 3200, high: 4500, ultra: 5500 };
 
 export class Christmas {

@@ -113,7 +113,7 @@ export class Ballistics {
     const ghost = !!(opts.ghost || this.ghostAll);
     // a gunshot scares every ragdoll in earshot (once per shotgun shot)
     const arrow = !!opts.arrow, snow = !!opts.snowball;
-    if (!ghost && !fragment && !this.silent && !arrow && !snow && !(shot && shot.alerted)) { if (shot) shot.alerted = true; this.ragdolls.alert(origin, 32, 0.13, 'shot'); }
+    if (!ghost && !fragment && !this.silent && !arrow && !snow && !(shot && shot.alerted)) { if (shot) shot.alerted = true; this.ragdolls.alert(origin, opts.quiet ? 9 : 32, 0.13, 'shot'); }   // a suppressor: only the close ones hear it
     if (arrow || snow) {
       // an arrow or a snowball: a real object flying (no tracer)
       const obj = arrow ? buildArrow() : new THREE.Mesh(snowballGeometry(), SNOW_MAT);
@@ -395,6 +395,14 @@ export class Ballistics {
       return null;
     }
     if (ud.button) { ud.button.press(); this.sound('concrete'); return null; }
+    if (ud.wood) {
+      // a barricade: splinters (or a puff of sand) and the bullet stops in it
+      const n = hit.face ? hit.face.normal.clone().transformDirection(obj.matrixWorld) : dir.clone().negate();
+      this.gore.dust(hit.point, n, b.pellet ? 2 : 6);
+      this.sound(ud.surface === 'wood' ? 'wood' : 'concrete');
+      ud.onShot?.(b, hit);
+      return null;
+    }
     if (ud.vehicle || ud.metal) {
       // a car (or a crate, a mine): sparks and a clang
       const n = hit.face ? hit.face.normal.clone().transformDirection(obj.matrixWorld) : dir.clone().negate();

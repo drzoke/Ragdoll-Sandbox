@@ -284,6 +284,8 @@ export class Net {
     if (!p) return;
     if (m.t === 'req') for (const r of m.r) this.request(p, r);
     else if (m.t === 'chat') this.chatFrom(p, m.s);
+    else if (m.t === 'mark') this.pingFrom(p, m.d);
+    else if (m.t === 'lobby') this.g.onLobby?.(p, m);     // ('ping' is the link's own latency check)
   }
 
   /** Host: something everyone should see (a toast and a line in the chat). */
@@ -311,6 +313,31 @@ export class Net {
     const msg = { t: 'chat', id: p.id, n: p.name, c: p.color, s: text };
     for (const q of this.players.values()) if (q.ready) q.link.send(msg);
     this.g.onChat?.(msg);
+  }
+
+  /** A ping or a radio callout (see ui/pings.js). */
+  /** VS Undead lobby: a friend is ready (or not). */
+  lobbyReady(on) { if (this.guest) this.hostLink?.send({ t: 'lobby', r: on ? 1 : 0 }); }
+  /** Host: the lobby (who is ready, the map) or the go, to everyone. */
+  lobbySend(msg) { if (!this.host) return; for (const q of this.players.values()) if (q.ready) q.link.send({ t: 'lobby', ...msg }); }
+
+  sendPing(d) {
+    if (this.host) this.pingFrom(this.me, d);
+    else if (this.guest) this.hostLink?.send({ t: 'mark', d });
+  }
+
+  /** Host: a player's ping or callout goes to everyone (a few every few seconds at most). */
+  pingFrom(p, d) {
+    if (!d || (d.k !== 'p' && d.k !== 'c') || !Array.isArray(d.p) || d.p.length !== 3 || !d.p.every((x) => Number.isFinite(+x))) return;
+    const now = performance.now();
+    p.pingT = (p.pingT || []).filter((t) => now - t < 3000);
+    if (p.pingT.length >= 4) return;
+    p.pingT.push(now);
+    const msg = { t: 'mark', id: p.id, n: p.name, c: p.color, k: d.k, p: d.p.map((x) => +x) };
+    if (d.k === 'p') msg.l = String(d.l || 'Over here').replace(/\s+/g, ' ').trim().slice(0, 24);
+    else msg.i = Math.max(0, Math.min(5, d.i | 0));
+    for (const q of this.players.values()) if (q.ready) q.link.send(msg);
+    this.g.onPing?.(msg);
   }
 
   dropGuest(link) {
@@ -352,7 +379,7 @@ export class Net {
           g.ballistics.fire(o, d, m, { ...s.x, shot, owner: p.id, tool: first ? r.w : -1 });
           first = false;
         }
-        if (tool && GUN_SOUND[tool]) this.playAt(GUN_SOUND[tool], p.avatar?.root.position);
+        if (tool && GUN_SOUND[tool]) this.playAt(r.s[0]?.x?.quiet ? 'suppressed' : GUN_SOUND[tool], p.avatar?.root.position);
         p.avatar?.fired();
         break;
       }
@@ -417,7 +444,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record() };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record(), hz: g.hazards?.record() };
   }
 
   // ================================================================== joining
@@ -455,6 +482,8 @@ export class Net {
     if (m.t === 'say') { this.g.tools[m.w]?.say?.(m.s); if (m.toast) this.g.hud.toast(m.toast); return; }
     if (m.t === 'grabEnd') { this.g.grab.release(true); return; }
     if (m.t === 'chat') { this.g.onChat?.(m); return; }
+    if (m.t === 'mark') { this.g.onPing?.(m); return; }
+    if (m.t === 'lobby') { this.g.onLobby?.(null, m); return; }
     if (m.t === 'vsme') { this.g.onVsMe?.(m); return; }
     if (m.t === 'bye') { this.leave('The host closed the room.'); }
   }
@@ -506,6 +535,7 @@ export class Net {
     for (const rec of m.vehicles || []) this.addVehicle(rec);
     const glass = g.getMap().glass;
     if (glass) { const a = glass.audio; glass.audio = null; for (const i of m.glass || []) { const p = glass.panes[i]; if (p) glass.breakPane(p, null, 0.5); } glass.audio = a; }
+    g.hazards?.apply(m.hz);
   }
 
   /** Host: send friends the whole world again (a saved scene was loaded). */
@@ -755,7 +785,7 @@ export class Net {
         }
         const m = visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null;
         self.emit({ t: 'shot', p: owner, w, o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m,
-          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy } });
+          x: { size: opts.size, glowSize: opts.glowSize, speed: opts.speed, life: opts.life, range: opts.range, fragment: !!opts.fragment, pellet: !!opts.pellet, snd: opts.snd, arrow: !!opts.arrow, snowball: !!opts.snowball, energy: opts.energy, quiet: !!opts.quiet } });
       }
       return res;
     };
@@ -818,7 +848,7 @@ export class Net {
         let gid = 0;
         if (opts.shot) gid = opts.shot.netGroup ??= ++self.shotGroups;
         self.fireOut.push({ o: [origin.x, origin.y, origin.z], d: [dir.x, dir.y, dir.z], m: visualFrom ? [visualFrom.x, visualFrom.y, visualFrom.z] : null, g: gid,
-          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball } });
+          x: { energy: opts.energy, impulse: opts.impulse, size: opts.size, speed: opts.speed, pellet: !!opts.pellet, range: opts.range, life: opts.life, glowSize: opts.glowSize, arrow: !!opts.arrow, snowball: !!opts.snowball, quiet: !!opts.quiet } });
       }
       return fire.call(this, origin, dir, visualFrom, { ...opts, ghost: self.guest || opts.ghost, mine: self.guest && !opts.replay });
     };
@@ -1318,7 +1348,7 @@ export class Net {
         g.ballistics.fire(o, d, m, { ...e.x, replay: true, ghost: true });
         if (e.x?.snd) this.playAt(e.x.snd, o);
         if (e.w >= 0) {
-          const tool = g.tools[e.w]?.name, snd = tool && GUN_SOUND[tool];
+          const tool = g.tools[e.w]?.name, snd = tool && (e.x?.quiet ? 'suppressed' : GUN_SOUND[tool]);
           if (snd) this.playAt(snd, p?.avatar?.root.position || o);
           p?.avatar?.fired();
         }
@@ -1330,6 +1360,7 @@ export class Net {
         break;
       }
       case 'glassFix': g.getMap().glass?.repair(); break;
+      case 'hz': g.hazards?.remote(e); break;
       case 'snd': this.playAt(e.n, new THREE.Vector3(...e.p)); break;
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
