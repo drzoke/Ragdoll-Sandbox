@@ -116,13 +116,14 @@ export class Ballistics {
     if (!ghost && !fragment && !this.silent && !arrow && !snow && !(shot && shot.alerted)) { if (shot) shot.alerted = true; this.ragdolls.alert(origin, opts.quiet ? 9 : 32, 0.13, 'shot'); }   // a suppressor: only the close ones hear it
     if (arrow || snow) {
       // an arrow or a snowball: a real object flying (no tracer)
-      const obj = arrow ? buildArrow() : new THREE.Mesh(snowballGeometry(), SNOW_MAT);
+      const obj = opts.model ? opts.model() : arrow ? buildArrow() : new THREE.Mesh(snowballGeometry(), SNOW_MAT);
       obj.castShadow = true;
       this.scene.add(obj);
       this.bullets.push({
         pos: origin.clone(), vel: dir.clone().multiplyScalar(speed), energy, impulse, pellet: false, fragment: false, shot: null, range, life, size, traveled: 0, age: 0, bloody: 0,
         skip: new Set(), offset: visualFrom ? visualFrom.clone().sub(origin) : new THREE.Vector3(), tracer: obj, slug: null, dead: false,
         ghost, mine: !!opts.mine, owner: opts.owner || 0, bot: false, arrow, snow, spin: Math.random() * 6,
+        onLand: opts.onLand || null, model: opts.model || null,
       });
       return;
     }
@@ -173,7 +174,7 @@ export class Ballistics {
         b.traveled += hit.distance;
         remaining -= hit.distance;
         const exit = b.snow ? this.snowHit(b, hit, _dir.clone()) : b.ghost ? this.ghostHit(b, hit, _dir) : this.processHit(b, hit, _dir.clone());
-        if (!exit) { if (b.arrow) this.stickArrow(b, hit, _dir.clone()); b.dead = true; break; }
+        if (!exit) { if (b.arrow) this.stickArrow(b, hit, _dir.clone()); b.onLand?.(hit, _dir.clone(), b); b.dead = true; break; }
         // penetrated: continue from the exit point with what energy is left
         remaining = Math.max(0, remaining - exit.distanceTo(b.pos));
         b.pos.copy(exit);
@@ -486,7 +487,7 @@ export class Ballistics {
       this.audio.play('arrowHit');
     }
     if (!parent) { if (ud.armor || ud.metal || ud.vehicle) this.sound('clink'); return; }
-    const a = buildArrow();
+    const a = b.model ? b.model() : buildArrow();
     a.position.copy(pos); a.quaternion.copy(q);
     a.userData.disposable = false;
     parent.add(a);

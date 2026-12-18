@@ -564,6 +564,47 @@ export class Decals {
     if (this.dripMesh.instanceColor) this.dripMesh.instanceColor.needsUpdate = true;
   }
 
+  // ---------------------------------------------------------------- rain
+  /**
+   * Rain washes the blood away: pools out in the open shrink and thin out, splats on walls fade
+   * and their runs get shorter, until they're gone (a minute or two in steady rain, faster in a
+   * storm). covered(x, y, z) says whether a roof keeps the rain off that spot.
+   */
+  wash(dt, rain, covered) {
+    if (!(rain > 0.05)) { this.washT = 0; return; }
+    this.washT = (this.washT || 0) + dt;
+    if (this.washT < 0.5) return;
+    const k = this.washT * rain;
+    this.washT = 0;
+    let changed = false;
+    const keep = [];
+    for (const p of this.pools) {
+      if (p.dry === undefined) p.dry = 0;
+      if (covered(p.x, p.y, p.z)) { keep.push(p); continue; }
+      p.dry += k / 70;
+      p.r *= 1 - k * 0.012; p.target = Math.min(p.target, p.r); p.volume *= 1 - k * 0.02;
+      p.age += k * 6;                     // it thins out (darker, browner) as it washes
+      changed = true;
+      if (p.dry < 1 && p.r > 0.02) keep.push(p);
+    }
+    if (keep.length !== this.pools.length || changed) { this.pools = keep; this.poolDirty = true; }
+    const walls = [];
+    for (const w of this.walls) {
+      if (covered(w.p.x + w.n.x * 0.15, w.p.y, w.p.z + w.n.z * 0.15)) { walls.push(w); continue; }
+      w.r *= 1 - k * 0.014; w.age += k * 6;
+      if (w.r > 0.015) walls.push(w);
+      changed = true;
+    }
+    const drips = [];
+    for (const d of this.drips) {
+      if (covered(d.p.x, d.p.y, d.p.z)) { drips.push(d); continue; }
+      d.len *= 1 - k * 0.03; d.target = d.len; d.width *= 1 - k * 0.006;
+      if (d.len > 0.012) drips.push(d);
+      changed = true;
+    }
+    if (changed) { this.walls = walls; this.drips = drips; this.wallDirty = true; }
+  }
+
   // ---------------------------------------------------------------- scorch
   /** Black explosion residue on a surface (point on the surface, n = its normal). */
   addScorch(point, n, radius, darkness = 1) {

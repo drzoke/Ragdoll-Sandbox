@@ -246,6 +246,10 @@ export class PhysicsLink {
     if (p.kind === 'grab') {
       return { kind: 'grab', anchor: p.anchor._pid, held: p.held._pid, set: p.set.map((b) => b._pid), target: v(p.target), holdComp: p.holdComp };
     }
+    if (p.kind === 'push') return { kind: 'push', items: p.items.filter((it) => it.b?._pid).map((it) => ({ b: it.b._pid, a: v(it.a) })) };
+    if (p.kind === 'rope') {
+      return { kind: 'rope', ropes: p.ropes.map((r) => ({ a: r.a?._pid || 0, b: r.b?._pid || 0, la: r.la ? v(r.la) : null, lb: r.lb ? v(r.lb) : null, pa: r.pa ? v(r.pa) : null, pb: r.pb ? v(r.pb) : null, L: r.L })) };
+    }
     return null;
   }
 

@@ -40,13 +40,13 @@ export function connectedSet(r, partName) {
 // A camera-facing ribbon along a quadratic Bézier: from the emitter, bending towards where the
 // player aims, ending on the held point. Thin white core + soft glow, with pulses running along it.
 const beamMat = new THREE.ShaderMaterial({
-  uniforms: { time: { value: 0 }, intensity: { value: 1 }, glow: { value: 0 } },
+  uniforms: { time: { value: 0 }, intensity: { value: 1 }, glow: { value: 0 }, tint: { value: new THREE.Color(1, 1, 1) } },
   vertexShader: /* glsl */`
     attribute float side; attribute float t;
     varying float vSide; varying float vT;
     void main() { vSide = side; vT = t; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: /* glsl */`
-    uniform float time; uniform float intensity; uniform float glow;
+    uniform float time; uniform float intensity; uniform float glow; uniform vec3 tint;
     varying float vSide; varying float vT;
     void main() {
       float d = abs(vSide);
@@ -56,7 +56,7 @@ const beamMat = new THREE.ShaderMaterial({
       float bursts = smoothstep(0.82, 1.0, sin(vT * 9.0 - time * 11.0));
       float fadeEnds = smoothstep(0.0, 0.04, vT) * (0.6 + 0.4 * smoothstep(1.0, 0.9, vT));
       float a = core * (0.55 + 0.45 * pulse + bursts * 0.8) * fadeEnds * intensity;
-      vec3 col = mix(vec3(0.75, 0.88, 1.0), vec3(1.0), core);
+      vec3 col = mix(vec3(0.75, 0.88, 1.0) * tint, mix(vec3(1.0), tint, 0.35), core);
       gl_FragColor = vec4(col * a * (glow > 0.5 ? 0.45 : 1.3), a);
     }`,
   transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,

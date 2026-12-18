@@ -21,6 +21,7 @@ const HOLD = {
   'Grenade': 'grenade', 'Molotov': 'grenade', 'Flashbang': 'grenade', 'Sticky Bomb': 'grenade', 'Grab': 'gadget', 'Machete': 'machete', 'Katana': 'katana', 'Baseball Bat': 'bat', 'Medkit': 'medkit', 'Defibrillator': 'defib',
   'Assault Rifle': 'rifle', 'Submachine Gun': 'smg', 'Combat Shotgun': 'shotgun', 'Proximity Mine': 'grenade', 'Sentry Gun': 'medkit', 'Barricade': 'medkit', 'Sandbags': 'medkit', 'Spike Trap': 'medkit',
   'Chainsaw': 'chainsaw', 'Minigun': 'minigun', 'Bow': 'bow', 'Snowball': 'snowball',
+  'Flamethrower': 'rifle', 'Crossbow': 'rifle', 'Gravity Gun': 'rifle', 'Tranquilizer Gun': 'pistol', 'Pose Tool': 'medkit', 'Trap Kit': 'medkit',
 };
 
 const S = 0.965;      // a little smaller than a ragdoll, so the eyes sit at the player's eye height

@@ -13,6 +13,7 @@ import { buildRifle, buildSMG, buildCombatShotgun } from '../weapon/modelAuto.js
 import { buildKatana, buildBat } from '../weapon/modelsMelee.js';
 import { buildMine, buildSentry, buildBoards, buildSandbags, buildSpikes } from '../mode/gadgets.js';
 import { buildChainsaw, buildMinigun, buildBow, buildSnowball } from '../weapon/modelsNew.js';
+import { buildFlamethrower, buildCrossbow, buildGravGun, buildTranq, buildPoser, buildTrapKit } from '../weapon/modelsTools.js';
 
 const W = 240, H = 180;
 
@@ -92,6 +93,13 @@ export class ItemPreview {
     this.items.Minigun = this.makeSimple(buildMinigun().root, 1.15);
     this.items.Bow = this.makeSimple(buildBow().root, 1.1, 0);
     this.items.Snowball = this.makeSimple(buildSnowball().root, 0.55, 0);
+    // Alpha 1.2 tools
+    this.items.Flamethrower = this.makeSimple(buildFlamethrower().root, 1.2);
+    this.items.Crossbow = this.makeSimple(buildCrossbow().root, 1.1);
+    this.items['Gravity Gun'] = this.makeSimple(buildGravGun().root, 1.05);
+    this.items['Tranquilizer Gun'] = this.makeSimple(buildTranq().root, 1.0);
+    this.items['Pose Tool'] = this.makeSimple(buildPoser().root, 0.8);
+    this.items['Trap Kit'] = this.makeSimple(buildTrapKit().root, 0.8, 0.3);
     this.level = 'medium';
   }
 

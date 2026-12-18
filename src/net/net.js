@@ -404,7 +404,7 @@ export class Net {
         const tool = g.tools[r.w];
         const a = tool && this.actArgs(r.a);
         if (!a) break;
-        if (tool === g.grab) { (p.grab ||= new RemoteGrab(this, p)).act(r.n, a); break; }
+        if (tool === g.grab || tool.isGrab) { (p.grab ||= new RemoteGrab(this, p)).act(r.n, a); break; }
         WORLD.actor = p.id;
         const res = tool.run?.(r.n, a);
         WORLD.actor = 0;
@@ -444,7 +444,7 @@ export class Net {
     for (const n of g.explosives.live) { if (n.netId === undefined) n.netId = this.nextBody++; bodies.push(this.nadeRecord(n)); }
     const glass = g.getMap().glass ? g.getMap().glass.panes.filter((p) => p.broken).map((p) => p.i) : [];
     const vehicles = g.vehicles ? g.vehicles.list.map((v) => g.vehicles.record(v)) : [];
-    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record(), hz: g.hazards?.record() };
+    return { map: g.getMap().def?.id, rags, bodies, glass, vehicles, ts: g.timeScale(), build: g.build?.list() || [], sky: g.sky?.record(), hz: g.hazards?.record(), tr: g.traps?.record() };
   }
 
   // ================================================================== joining
@@ -507,7 +507,7 @@ export class Net {
       horn: (v) => this.reqOut.push({ t: 'horn', id: v.id }),
     };
     g.vehicles.onHorn = (v) => this.reqOut.push({ t: 'horn', id: v.id });
-    g.vehicles.onSpawn = g.vehicles.onRemove = g.vehicles.onEnter = g.vehicles.onExit = null;
+    g.vehicles.onSpawn = g.vehicles.onRemove = g.vehicles.onEnter = g.vehicles.onExit = g.vehicles.onWreck = null;
     g.spawnMenu.remoteSpawnVehicle = (k, pos, yaw) => this.reqOut.push({ t: 'spawnV', k, p: [pos.x, pos.y, pos.z], y: yaw });
     // only the guns for now
     // every item's effect on the world goes to the host's game (see each tool's act())
@@ -536,6 +536,7 @@ export class Net {
     const glass = g.getMap().glass;
     if (glass) { const a = glass.audio; glass.audio = null; for (const i of m.glass || []) { const p = glass.panes[i]; if (p) glass.breakPane(p, null, 0.5); } glass.audio = a; }
     g.hazards?.apply(m.hz);
+    g.traps?.apply(m.tr || []);
   }
 
   /** Host: send friends the whole world again (a saved scene was loaded). */
@@ -794,6 +795,7 @@ export class Net {
     if (vh) {
       vh.onSpawn = (v) => { if (self.host) self.emit({ t: 'v+', ...vh.record(v) }); };
       vh.onRemove = (v) => { if (self.host) self.emit({ t: 'v-', id: v.id }); };
+      vh.onWreck = (v) => { if (self.host) self.emit({ t: 'vx', id: v.id }); };
       vh.onHorn = (v) => { if (self.host) self.emit({ t: 'horn', id: v.id, p: self.me.id }); };
       vh.onEnter = (v) => { if (self.host) self.emit({ t: 'vdrv', id: v.id, d: self.me.id }); };
       vh.onExit = (v) => { if (self.host) self.emit({ t: 'vdrv', id: v.id, d: 0 }); };
@@ -1211,6 +1213,7 @@ export class Net {
     const v = vh.spawn(rec.k, new THREE.Vector3(...rec.p), rec.y, { id: rec.id, color: rec.c });
     if (!v) return null;
     v.netFollow = true; v._netBuf = []; v.driver = rec.d || 0;
+    if (rec.w) { v.wreck = true; v.wreckT = 99; v.model.root.traverse((o) => { if (o.isMesh) o.material = vh.charMat || (vh.charMat = new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 1 })); }); }
     return v;
   }
 
@@ -1361,6 +1364,7 @@ export class Net {
       }
       case 'glassFix': g.getMap().glass?.repair(); break;
       case 'hz': g.hazards?.remote(e); break;
+      case 'traps': g.traps?.apply(e.l); break;
       case 'snd': this.playAt(e.n, new THREE.Vector3(...e.p)); break;
       case 'clean': g.cleanUp(true); for (const [id, x] of this.bodyById) if (!g.gore.gibs.includes(x) && !g.explosives.live.includes(x)) this.bodyById.delete(id); break;
       case 'map': if (e.id !== g.getMap().def?.id) { g.loadMap(e.id); } this.ragById.clear(); this.bodyById.clear(); break;
@@ -1370,6 +1374,7 @@ export class Net {
       case 'world': this.rebuildWorld(e); break;
       case 'vs': g.onVs?.(e); break;
       case 'v+': this.addVehicle(e); break;
+      case 'vx': { const v = g.vehicles.byId(e.id); if (v) g.vehicles.wreckIt(v, true); break; }
       case 'v-': { const v = g.vehicles.byId(e.id); if (v) g.vehicles.remove(v); break; }
       case 'vdrv': {
         const v = g.vehicles.byId(e.id);

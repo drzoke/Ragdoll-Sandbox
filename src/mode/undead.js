@@ -5,6 +5,8 @@ import { PowderSmoke } from '../weapon/musket.js';
 import { buildMerchant, buildCart, buildCrate } from './props.js';
 import { BossFight } from './boss.js';
 import { StalkerFight } from './stalker.js';
+import { TankFight } from './tank.js';
+import { Objectives, objectiveFor } from './objectives.js';
 import { AcidPools, makeAcid, ACID_POOL } from './acid.js';
 import { Revives } from './revive.js';
 import { makeElite, enrage, updateRage, SCREAM, ELITE_NAMES } from './elites.js';
@@ -24,7 +26,7 @@ import { rand, clamp } from '../core/util.js';
  * Points come from hitting and killing zombies (more for a headshot). In multiplayer the host's game
  * runs the waves, the zombies, the points and the crates; each player keeps their own guns and ammo.
  *
- * Every third wave is a boss: the Big Brute and the Stalker take turns. From wave 2 some zombies are
+ * Every third wave is a boss: the Big Brute, the Stalker and the Tank take turns. From wave 2 some zombies are
  * acid zombies, which burst into a pool of acid when they die. With friends, going down isn't the
  * end: a friend with a revive syringe and bandages can get you back up. The merchant also sells
  * perks, and every tenth wave the Power Machine turns up to power up the gun in your hands.
@@ -37,6 +39,9 @@ export const SHOP = [
   { id: 'a_rifle', cat: 'ammo', name: '5.56 rounds', desc: '40 rounds for the assault rifle.', cost: 110, ammo: ['rifle', 40] },
   { id: 'a_sniper', cat: 'ammo', name: '7.62 rounds', desc: '8 rounds for the M24.', cost: 90, ammo: ['sniper', 8] },
   { id: 'a_arrow', cat: 'ammo', name: 'Arrows', desc: '10 arrows for the bow.', cost: 60, ammo: ['arrow', 10] },
+  { id: 'a_fuel', cat: 'ammo', name: 'Fuel', desc: '100 litres for the flamethrower (a full tank).', cost: 150, ammo: ['fuel', 100] },
+  { id: 'a_bolt', cat: 'ammo', name: 'Crossbow bolts', desc: '8 bolts for the crossbow.', cost: 70, ammo: ['bolt', 8] },
+  { id: 'a_dart', cat: 'ammo', name: 'Tranquilizer darts', desc: '6 darts for the tranquilizer gun.', cost: 50, ammo: ['dart', 6] },
   { id: 'a_ball', cat: 'ammo', name: 'Musket balls', desc: '6 paper cartridges for the flintlock.', cost: 40, ammo: ['ball', 6] },
   { id: 'w_shotgun', cat: 'weapons', name: 'Remington 870', desc: 'Pump shotgun. Comes with 8 shells.', cost: 500, tool: 'Remington 870', ammo: ['shells', 8] },
   { id: 'w_smg', cat: 'weapons', name: 'Submachine Gun', desc: 'Very fast full auto on .45 rounds. Comes with 48.', cost: 900, tool: 'Submachine Gun', ammo: ['pistol', 48] },
@@ -45,6 +50,10 @@ export const SHOP = [
   { id: 'w_autoshotgun', cat: 'weapons', name: 'Combat Shotgun', desc: 'Semi-automatic, 8-shell box magazine. Comes with 16 shells.', cost: 2000, tool: 'Combat Shotgun', ammo: ['shells', 16] },
   { id: 'w_musket', cat: 'weapons', name: 'Flintlock Musket', desc: 'Slow, loud and huge. Comes with 6 balls.', cost: 250, tool: 'Flintlock Musket', ammo: ['ball', 6] },
   { id: 'w_bow', cat: 'weapons', name: 'Bow', desc: 'Silent, and the arrows pin them to walls. Comes with 12 arrows.', cost: 600, tool: 'Bow', ammo: ['arrow', 12] },
+  { id: 'w_flamer', cat: 'weapons', name: 'Flamethrower', desc: 'A stream of fire 7 m long: everything it touches burns. Comes with 200 litres.', cost: 2200, tool: 'Flamethrower', ammo: ['fuel', 200] },
+  { id: 'w_crossbow', cat: 'weapons', name: 'Crossbow', desc: 'Heavy bolts that pin them, and rope bolts to string them up. Comes with 12 bolts.', cost: 800, tool: 'Crossbow', ammo: ['bolt', 12] },
+  { id: 'w_tranq', cat: 'weapons', name: 'Tranquilizer Gun', desc: 'One dart drops a zombie for a few seconds. Comes with 10 darts.', cost: 400, tool: 'Tranquilizer Gun', ammo: ['dart', 10] },
+  { id: 'w_gravgun', cat: 'weapons', name: 'Gravity Gun', desc: 'Pick up anything loose and launch it, or punt them away. No ammo needed.', cost: 1600, tool: 'Gravity Gun' },
   { id: 'w_chainsaw', cat: 'weapons', name: 'Chainsaw', desc: 'No ammo needed. Cuts through anything it touches.', cost: 1800, tool: 'Chainsaw' },
   { id: 'w_minigun', cat: 'weapons', name: 'Minigun', desc: '1,500 rounds a minute of 5.56. Comes with a 300-round box.', cost: 4500, tool: 'Minigun', ammo: ['rifle', 300] },
   { id: 'w_machete', cat: 'weapons', name: 'Machete', desc: 'No ammo needed. Takes heads off.', cost: 300, tool: 'Machete' },
@@ -72,8 +81,8 @@ for (const w of WORKBENCH) { const it = { ...w, cat: 'bench', wb: w.id }; SHOP.p
 const CATS = [['ammo', 'Ammo'], ['weapons', 'Weapons'], ['bench', 'Workbench'], ['heal', 'Healing'], ['gear', 'Gear'], ['perks', 'Perks']];
 const START_TOOLS = ['Fists', 'M1911'];
 const START_AMMO = { pistol: 28 };
-const AMMO_OF = { 'Bow': 'arrow', 'Minigun': 'rifle', 'M1911': 'pistol', 'Submachine Gun': 'pistol', 'Remington 870': 'shells', 'Combat Shotgun': 'shells', 'Assault Rifle': 'rifle', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'ball' };
-const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow: 5 };
+const AMMO_OF = { 'Flamethrower': 'fuel', 'Crossbow': 'bolt', 'Tranquilizer Gun': 'dart', 'Bow': 'arrow', 'Minigun': 'rifle', 'M1911': 'pistol', 'Submachine Gun': 'pistol', 'Remington 870': 'shells', 'Combat Shotgun': 'shells', 'Assault Rifle': 'rifle', 'M24 Sniper': 'sniper', 'Flintlock Musket': 'ball' };
+const CRATE_AMMO = { pistol: 16, shells: 5, rifle: 30, sniper: 4, ball: 3, arrow: 5, fuel: 40, bolt: 4, dart: 3 };
 
 // points: a zombie is worth at most 50 (two hits and a headshot kill)
 const HIT_PTS = 5, HIT_PTS_MAX = 10, KILL_HEAD = 40, KILL_BODY = 20;
@@ -117,8 +126,8 @@ export class UndeadMode {
   me() { return this.G.net.active ? this.G.net.me.id : 1; }
   players() { const n = this.G.net; return n.active ? [n.me.id, ...n.players.keys()] : [1]; }
   /** The boss of this boss wave: the Big Brute or the Stalker. */
-  get boss() { return this.bossInfo?.kind === 'stalker' ? this.stalker : this.brute; }
-  clearBosses() { this.brute?.clear(); this.stalker?.clear(); }
+  get boss() { const k = this.bossInfo?.kind; return k === 'stalker' ? this.stalker : k === 'tank' ? this.tank : this.brute; }
+  clearBosses() { this.brute?.clear(); this.stalker?.clear(); this.tank?.clear(); }
 
   // ================================================================ UI
   buildUi() {
@@ -177,12 +186,12 @@ export class UndeadMode {
     u.hud.classList.toggle('blood', !!this.bloodMoon && this.phase === 'wave');
     let sub = '';
     if (this.phase === 'prep') sub = `Get ready: the dead come in ${Math.ceil(this.timer)} s`;
-    else if (this.phase === 'wave') sub = `${this.left} zombie${this.left === 1 ? '' : 's'} left`;
+    else if (this.phase === 'wave') { const o = this.obj?.hudLine(); sub = `${this.left} zombie${this.left === 1 ? '' : 's'} left${o ? ` · ${o}` : ''}`; }
     else if (this.phase === 'boss') { const n = this.minionCount ?? 0; sub = this.left ? (n ? `${n} minion${n === 1 ? '' : 's'} up` : 'Boss wave') : `${this.boss.title} is down`; }
     else if (this.phase === 'break') {
       const n = this.players().length;
       sub = `Merchant leaves in ${Math.ceil(this.timer)} s · <kbd>G</kbd> ready${n > 1 ? ` (${this.ready.size}/${n})` : ''}`;
-    } else if (this.phase === 'over') sub = 'Everyone is down';
+    } else if (this.phase === 'over') sub = this.won ? 'Rescued' : 'Everyone is down';
     const sv = u.hud.querySelector('.vs-sub');
     if (sv.innerHTML !== sub) sv.innerHTML = sub;
     const want = this.myPts;
@@ -206,6 +215,7 @@ export class UndeadMode {
     this.pts = {}; this.kills = {}; this.ready.clear();
     this.crates = []; this.zs.clear(); this.nextCrate = 25; this.crateId = 1;
     this.clearBosses(); this.bossInfo = null; this.bossEndT = -1;
+    this.won = false; this.obj?.clear();
     this.acid?.clear();
     this.bloodMoon = false; this.hadBlood = false; this.lastBlood = 0;
     this.sky?.set({ hour: NIGHT_START - 0.4, weather: 'clear', cycle: false, blood: 0 }, 0);
@@ -253,6 +263,8 @@ export class UndeadMode {
     this.mState = 'away'; this.mT = 0;
     this.brute ??= new BossFight(this);
     this.stalker ??= new StalkerFight(this);
+    this.tank ??= new TankFight(this);
+    this.obj ??= new Objectives(this);
     this.acid ??= new AcidPools(this);
     this.revives ??= new Revives(this);
     this.buildPower();
@@ -289,7 +301,7 @@ export class UndeadMode {
     for (const t of G.tools) powerDown(t);
     for (const t of G.tools) clearUpgrades(t);
     this.benched.clear();
-    this.acid.clear(); this.revives.clear(); this.hidePower();
+    this.acid.clear(); this.revives.clear(); this.hidePower(); this.obj?.clear();
     this.ui.perks.classList.add('hidden');
     AMMO.reset(false);
     G.toolbox.setAllowed(null);
@@ -344,6 +356,7 @@ export class UndeadMode {
     G.vitals.hideDeathScreen = !coop || p === 'over';
     if (p !== 'over') { this.ui.over.classList.add('hidden'); if (this.overOpen) { this.overOpen = false; G.setOverlay(false); } }
     if (p !== 'boss' && p !== 'break' && p !== 'over') this.clearBosses();
+    if (p !== 'wave' && !(p === 'over' && this.won)) this.obj?.clear();
     if (p === 'over' || p === 'prep') this.acid?.clear();
     this.updatePowerPresence();
     if (p === 'prep') {
@@ -360,7 +373,7 @@ export class UndeadMode {
       this.revive(prev === 'over');
       this.closeShop();
       G.audio.play('bell');
-      if (this.bossInfo) { (this.bossInfo.kind === 'stalker' ? this.brute : this.stalker).clear(); this.boss.begin(this.bossInfo); }
+      if (this.bossInfo) { for (const b of [this.brute, this.stalker, this.tank]) if (b && b !== this.boss) b.clear(); this.boss.begin(this.bossInfo); }
     } else if (p === 'break') {
       this.revive();
       this.banner(`Wave ${this.wave} cleared`, 'The traveling merchant is here: press E on him to trade', 4);
@@ -383,7 +396,9 @@ export class UndeadMode {
     if (this.phase !== 'over') return;
     const G = this.G, u = this.ui.over;
     const me = this.me();
-    u.querySelector('.vs-sum').textContent = `You held out for ${Math.max(0, this.wave - 1)} wave${this.wave - 1 === 1 ? '' : 's'}${this.wave ? ` and fell on wave ${this.wave}` : ''}. Your kills: ${this.kills[me] || 0}.`;
+    u.querySelector('h2').textContent = this.won ? 'You got out!' : 'The dead took the field';
+    if (this.won) u.querySelector('.vs-sum').textContent = `The chopper got you out after ${this.wave} waves. Your kills: ${this.kills[me] || 0}.`;
+    else u.querySelector('.vs-sum').textContent = `You held out for ${Math.max(0, this.wave - 1)} wave${this.wave - 1 === 1 ? '' : 's'}${this.wave ? ` and fell on wave ${this.wave}` : ''}. Your kills: ${this.kills[me] || 0}.`;
     const names = this.names();
     u.querySelector('.vs-board').innerHTML = this.players().length > 1
       ? this.players().map((id) => `<li><span>${esc(names[id] || 'Player')}</span><b>${this.kills[id] || 0} kills</b><em>${fmt(this.pts[id] || 0)} pts</em></li>`).join('') : '';
@@ -411,7 +426,7 @@ export class UndeadMode {
     if (w % 3 === 0) { this.startBoss(w); return; }
     this.wave = w;
     // a blood moon? (never two in a row; always one by wave 8)
-    this.bloodMoon = w >= BLOOD.from && w <= BLOOD.last && w % POWER_EVERY !== 0 && this.lastBlood !== w - 1 && w - this.lastBlood > 2
+    this.bloodMoon = w >= BLOOD.from && w <= BLOOD.last && w % POWER_EVERY !== 0 && !objectiveFor(w) && this.lastBlood !== w - 1 && w - this.lastBlood > 2
       && (Math.random() < BLOOD.chance || (w >= BLOOD.sure && !this.hadBlood));
     if (this.bloodMoon) { this.hadBlood = true; this.lastBlood = w; }
     this.toSpawn = this.waveSize(w) * (this.bloodMoon ? BLOOD.size : 1);
@@ -421,6 +436,7 @@ export class UndeadMode {
     this.nextCrate = w === 1 ? 30 : rand(35, 60);
     this.skyForWave(w);
     this.setPhase('wave');
+    if (!this.bloodMoon) this.obj?.begin(w);      // escort a survivor, or hold out for the chopper
     this.dirty = true;
   }
 
@@ -463,8 +479,10 @@ export class UndeadMode {
     }
     spot ||= { x: clamp(c.x + 12, bd.minX + 6, bd.maxX - 6), z: c.z };
     const n = this.players().length, k = w / 3;
-    // the two take turns: the Brute on waves 3, 9, 15..., the Stalker on 6, 12, 18...
-    const kind = k % 2 === 0 && G.map.perches?.length ? 'stalker' : 'brute';
+    // the three take turns: the Brute on waves 3, 12, 21..., the Stalker on 6, 15... (on maps with
+    // trees to wait in), the Tank on 9, 18...
+    const turn = (k - 1) % 3;
+    const kind = turn === 1 && G.map.perches?.length ? 'stalker' : turn === 2 ? 'tank' : turn === 1 ? 'tank' : 'brute';
     let tree;
     if (kind === 'stalker') {
       // it waits in a treetop a little way off, then drops down between the tree and you
@@ -477,7 +495,7 @@ export class UndeadMode {
       spot = { x: t.x + ((c.x - t.x) / d) * R, z: t.z + ((c.z - t.z) / d) * R };
       if (this.blocked(spot.x, spot.z, 0.8)) spot = { x: t.x + ((c.x - t.x) / d) * (R + 1.5), z: t.z + ((c.z - t.z) / d) * (R + 1.5) };
     }
-    const max = Math.round((kind === 'stalker' ? 1150 : 1600) * (1 + 0.6 * (n - 1)) * (1 + 0.5 * (k - 1)));
+    const max = Math.round((kind === 'stalker' ? 1150 : kind === 'tank' ? 1800 : 1600) * (1 + 0.6 * (n - 1)) * (1 + 0.5 * (k - 1)));
     this.skyForWave(w);
     this.bossInfo = { kind, t: tree, x: +spot.x.toFixed(2), z: +spot.z.toFixed(2), yaw: +Math.atan2(-(c.x - spot.x), -(c.z - spot.z)).toFixed(3), hp: max, max, wave: w };
     this.setPhase('boss');
@@ -674,7 +692,7 @@ export class UndeadMode {
       // supply drops
       this.nextCrate -= dt;
       if (this.nextCrate <= 0) { this.nextCrate = rand(55, 85); this.dropCrate(); }
-      if (this.toSpawn === 0 && ![...this.zs].some((z) => z.health.alive && !z.removed)) this.endWave();
+      if (this.toSpawn === 0 && !this.obj?.holding() && ![...this.zs].some((z) => z.health.alive && !z.removed)) this.endWave();
       else if (this.everyoneDown()) { this.setPhase('over'); this.dirty = true; }
     } else if (this.phase === 'boss') {
       this.checkZombies(dt);
@@ -712,7 +730,30 @@ export class UndeadMode {
       const at = [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)];
       this.screamFx(at, r);
       if (this.G.net.host) this.G.net.emit({ t: 'vs', fx: 'scream', p: at });
+      this.callHorde(p);
     }
+  }
+
+  /** Host: a scream carries: two or three more of the dead come running out of the fog at it. */
+  callHorde(p) {
+    if (this.phase !== 'wave') return;
+    let alive = 0;
+    for (const z of this.zs) if (z.health.alive && !z.removed) alive++;
+    const n = Math.min(2 + (Math.random() < 0.5 ? 1 : 0), this.aliveCap() + 2 - alive);
+    const bd = this.G.map.bounds, people = this.peoplePos();
+    let came = 0;
+    for (let i = 0, tries = 0; i < n && tries < 20; tries++) {
+      const a = Math.random() * Math.PI * 2, R = rand(16, 22);
+      const x = clamp(p.x + Math.cos(a) * R, bd.minX + 2, bd.maxX - 2), z = clamp(p.z + Math.sin(a) * R, bd.minZ + 2, bd.maxZ - 2);
+      if (people.some((q) => Math.hypot(q.x - x, q.z - z) < 12) || this.blocked(x, z, 0.6)) continue;
+      i++;
+      if (this.spawnZombie({ at: new THREE.Vector3(x, 0, z) })) {
+        came++;
+        const r = [...this.zs].pop();
+        if (r?.brain) { r.brain.rage = SCREAM.rage; enrage(r); }
+      }
+    }
+    if (came) for (const id of this.players()) this.sendPop(id, `The scream called ${came} more`, 'info');
   }
 
   /** Every game: the shriek, and red eyes on the zombies it reached (the host also makes them faster). */
@@ -834,6 +875,7 @@ export class UndeadMode {
       cr: this.crates.map((c) => [c.id, +c.x.toFixed(2), +c.z.toFixed(2), +c.y.toFixed(2), c.landed ? 1 : 0, +c.yaw.toFixed(2)]),
       gd: this.G.gadgets.list.map((g) => this.G.gadgets.record(g)),
       bs: this.phase === 'boss' ? this.bossInfo : null, mn: this.minionsAlive(), bm: this.bloodMoon ? 1 : 0,
+      ob: this.obj?.record() || null, won: this.won ? 1 : 0,
     };
   }
 
@@ -858,6 +900,8 @@ export class UndeadMode {
       if (g) G.gadgets.sync(g, r);
       else G.gadgets.place(r.k, new THREE.Vector3(...r.p), r.y, { id: r.id, owner: r.o, ammo: r.a, hp: r.h });
     }
+    this.won = !!s.won;
+    this.obj?.apply(s.ob);
     if (s.ph !== this.phase) this.setPhase(s.ph);
     this.updatePowerPresence();
   }
@@ -867,6 +911,7 @@ export class UndeadMode {
     if (e.s) this.onState(e.s);
     else if (e.b) this.brute?.onNet(e.b);
     else if (e.st) this.stalker?.onNet(e.st);
+    else if (e.tk) this.tank?.onNet(e.tk);
     else if (e.fx === 'rise' && this.active) this.riseFx(e.p || []);
     else if (e.fx === 'slam' && this.active) this.brute?.slamFx(new THREE.Vector3(e.p[0], 0, e.p[1]));
     else if (e.fx === 'land' && this.active) this.stalker?.landFx(new THREE.Vector3(e.p[0], e.p[1], e.p[2]));
@@ -977,7 +1022,7 @@ export class UndeadMode {
     // and ammo, always
     const pick = types.sort(() => Math.random() - 0.5).slice(0, 2);
     const more = this.perks.has('p_scav') ? 1.5 : 1;
-    for (const t of pick) { const n = Math.round(CRATE_AMMO[t] * more); AMMO.give(t, n); got.push(`${n} ${t === 'pistol' ? '.45' : t === 'rifle' ? '5.56' : t === 'sniper' ? '7.62' : t === 'shells' ? 'shells' : t === 'arrow' ? 'arrows' : 'balls'}`); }
+    for (const t of pick) { const n = Math.round(CRATE_AMMO[t] * more); AMMO.give(t, n); got.push(`${n} ${{ pistol: '.45', rifle: '5.56', sniper: '7.62', shells: 'shells', arrow: 'arrows', ball: 'balls', fuel: 'fuel', bolt: 'bolts', dart: 'darts' }[t] || t}`); }
     G.audio.play('magIn');
     this.pop(`Crate: ${got.join(', ')}`, 'info');
   }
@@ -1042,6 +1087,8 @@ export class UndeadMode {
     if (this.host) this.minionCount = this.phase === 'boss' ? this.minionsAlive() : 0;
     this.brute?.update(dt);
     this.stalker?.update(dt);
+    this.tank?.update(dt);
+    this.obj?.update(dt);
     this.acid.update(dt);
     this.revives.update(dt);
     if (this.bloodMoon && this.phase === 'wave' && (this.bloodEyeT = (this.bloodEyeT || 0) - dt) <= 0) {

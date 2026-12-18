@@ -554,7 +554,7 @@ export class Ragdoll {
     for (const n in this.flinch) if (this.flinch[n] > 0) this.flinch[n] -= dt;
     for (const n in this.impactCooldown) if (this.impactCooldown[n] > 0) this.impactCooldown[n] -= dt;
     this.health.update(dt);
-    this.brain.update(dt);
+    if (!this.frozen) this.brain.update(dt);
     this.settle(dt);
     this.sync();
   }
@@ -566,7 +566,8 @@ export class Ragdoll {
    */
   settle(dt) {
     const h = this.health;
-    if (h.alive || h.undead || this.grabbed || this.removed) {
+    if (this.frozen) return;          // posed and frozen (the pose tool): stays exactly as it is
+    if (h.alive || h.undead || this.grabbed || this.removed || this.roped) {
       this.stillTime = 0;
       if (this.asleep) this.wake();
       return;

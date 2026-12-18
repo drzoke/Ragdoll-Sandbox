@@ -123,6 +123,9 @@ export class BossFight {
     else if (a === 'charge') { A.play('roar', this.near(0.8)); this.G.player.blastShake = Math.max(this.G.player.blastShake || 0, 0.4 * this.near(1)); }
   }
 
+  /** The roar's move (host): the Brute raises its minions. (The Tank throws a body instead.) */
+  roarMove() { this.mode.summonMinions(this); }
+
   /** Volume for something it does: louder close up. */
   near(v) { const d = this.G.player.pos.distanceTo(this.shown); return v * clamp(14 / (d + 6), 0.25, 1.2); }
 
@@ -139,7 +142,7 @@ export class BossFight {
     this.cine = false;
     this.ui.cine.classList.add('hidden');
     document.body.classList.remove('vs-cine');
-    if (!quiet) this.mode.banner('Bring it down', 'Aim for the head. When it falls, its minions fall with it.', 4);
+    if (!quiet) this.mode.banner('Bring it down', this.hint || 'Aim for the head. When it falls, its minions fall with it.', 4);
   }
 
   /** The cutscene camera: in front of the Brute, pushing in, then low for the roar. */
@@ -337,8 +340,8 @@ export class BossFight {
       if (this.at > 0.62 && !this.hitDone) { this.hitDone = true; this.swipeHit(); }
       if (this.at > 1.3 / rage) { this.setAnim('walk'); this.swipeCd = rand(0.5, 1.2) / rage; }
     } else if (a === 'roar') {
-      if (this.at > 0.9 && !this.summoned) { this.summoned = true; this.mode.summonMinions(this); }
-      if (this.at > 2.2) { this.setAnim('walk'); this.roarCd = rand(13, 18) / rage; }
+      if (this.at > 0.9 && !this.summoned) { this.summoned = true; this.roarMove(); }
+      if (this.at > 2.2) { this.setAnim('walk'); this.roarCd = rand(...(this.roarEvery || [13, 18])) / rage; }
     } else if (a === 'slam') {
       this.yaw += clamp(diff, -0.6 * dt, 0.6 * dt);
       if (this.at > 0.86 && !this.hitDone) { this.hitDone = true; this.slamHit(); }
@@ -522,7 +525,7 @@ export class BossFight {
   send(now = false) {
     if (!this.G.net.host) return;
     this.sendT = now ? 0.1 : 0.1;
-    this.G.net.emit({ t: 'vs', b: [+this.pos.x.toFixed(2), +this.pos.z.toFixed(2), +this.yaw.toFixed(3), ANIMS.indexOf(this.anim), +this.at.toFixed(2), Math.round(this.hp), Math.round(this.max), this.enraged ? 1 : 0, +this.speed.toFixed(2), this.side] });
+    this.G.net.emit({ t: 'vs', [this.netKey || 'b']: [+this.pos.x.toFixed(2), +this.pos.z.toFixed(2), +this.yaw.toFixed(3), ANIMS.indexOf(this.anim), +this.at.toFixed(2), Math.round(this.hp), Math.round(this.max), this.enraged ? 1 : 0, +this.speed.toFixed(2), this.side] });
   }
 
   /** A friend: the host's latest. */

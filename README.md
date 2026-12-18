@@ -204,6 +204,11 @@ Settings are saved in the browser (localStorage).
 - **Bow, arrows and snowballs** (`weapon/bow.js`, `weapon/snowball.js`, `Ballistics.stickArrow`, `pinToWall`, `snowHit`): both fly through the ballistics as real objects (`opts.arrow`, `opts.snowball`) instead of tracers. Arrows stay in the part they hit (children of its group) or in the wall, and pin a limb to a wall right behind it with a point-to-point joint (host only); snowballs only shove and puff.
 - **Outfits** (`ragdoll/outfits.js`, spawn menu): shirt, trousers, shoes, skin and hat colours per instance on one shared material (`fxMaterial`), so a dressed crowd still draws in a few calls. Outfits travel with the ragdoll record (multiplayer, saves).
 - **Map editor** (`weapon/editor.js`, `world/builder.js`, `world/blank.js`): pieces are data `{ k, x, y, z, r, c }` laid over the loaded map (`BuildLayer`): one static body, axis-aligned player colliders and a ray target per piece; stairs and ramps are walked as steps. Saved per map in `localStorage`; the host sends the layout and every change to the room.
+- **Alpha 1.2 tools** (`weapon/handtool.js` base, `weapon/modelsTools.js` models): the **flamethrower** (`weapon/flamethrower.js`, a cone of burning through the host, ground fires), the **crossbow** with rope bolts (`weapon/crossbow.js`, `Ropes` uses the `'rope'` physics program), the **gravity gun** (`weapon/gravgun.js`, the grab beam with a `'push'` program), the **tranquilizer gun** (`weapon/tranq.js`, `Health.sedative`), the **pose tool** (`weapon/poser.js`, `POSES`, frozen ragdolls are made static and the brain skips them) and the **trap kit** (`weapon/trapkit.js`, `world/traps.js`: spike wall, fan, meat grinder, springboard and switches, wired per trap, synced as `{t:'traps'}`). Tools may define `touch()` to give their own phone buttons.
+- **Vehicle damage** (`vehicle/vehicles.js`): `hp`, crash/shot/blast damage, smoke and `wreckIt` (burning wreck, synced as `{t:'vx'}`); ramps launch through a decayed ground pitch speed (`gvy`). The **shopping cart** is a `sitIn` kind in `vehicle/models.js`.
+- **Rain wash** (`Decals.wash`): pools, splats and drips not under a roof shrink with the rain level.
+- **Hospital** (`world/hospital.js`): a sandbox map and a hidden VS Undead copy (`hospital_vs`).
+- **The Tank and objectives** (`mode/tank.js`, `mode/objectives.js`): a `BossFight` whose roar throws bodies; escort (wave % 7 = 4) and rescue chopper (every 8th wave) objectives that hold the end of a wave until they are done.
 
 ## Layout
 
@@ -247,4 +252,5 @@ sw.js                    service worker: always loads the newest version (no sta
 - Wound decals are flat quads, so on very curved spots they can sit slightly off the surface.
 - Sounds are synthesized placeholders.
 - Multiplayer: the skyscraper's elevator moves only for whoever rides it, V2 ragdolls only react to the host, and hits are judged where the host sees the ragdolls (a friend on a slow connection may need to lead moving targets a little).
+- Multiplayer (Alpha 1.2): rope bolts and the flamethrower's ground fires are only on the host's game, and zombies called by a screamer only get their red eyes on the host.
 - Zombies and ragdolls don't path-find: they walk straight at what they want and slide along walls.

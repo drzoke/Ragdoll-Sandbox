@@ -63,6 +63,14 @@ import { PROP_MATERIALS } from './mode/props.js';
 import { Christmas, XMAS_MATERIALS } from './world/xmas.js';
 import { Atmosphere, TIMES as SKY_TIMES } from './world/sky.js';
 import { BRUTE_MATERIALS } from './mode/brute.js';
+import { Flamethrower } from './weapon/flamethrower.js';
+import { Crossbow, Ropes } from './weapon/crossbow.js';
+import { GravityGun } from './weapon/gravgun.js';
+import { TranqGun } from './weapon/tranq.js';
+import { PoseTool } from './weapon/poser.js';
+import { TrapKit } from './weapon/trapkit.js';
+import { Traps, TRAP_MATERIALS } from './world/traps.js';
+import { TOOL_MATERIALS } from './weapon/modelsTools.js';
 
 const IS_SAFARI = /^((?!chrome|chromium|crios|fxios|edg|android).)*safari/i.test(navigator.userAgent);
 // macOS: full screen moves the window to its own Space with an animation, and browsers drop (or
@@ -137,7 +145,7 @@ build.onChange = (op) => net.emit({ t: 'build', op });     // a host's building 
 const net = new Net({
   scene, camera, physics, ragdolls, gore, hud, audio, settings,
   get player() { return player; }, get ballistics() { return ballistics; }, get explosives() { return explosives; }, get grab() { return grab; },
-  get tools() { return tools; }, get hazards() { return hazards; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
+  get tools() { return tools; }, get hazards() { return hazards; }, get traps() { return traps; }, get toolbox() { return toolbox; }, get build() { return build; }, get vitals() { return vitals; }, get spawnMenu() { return spawnMenu; }, get buttons() { return buttons; }, get vehicles() { return vehicles; }, get sky() { return sky; },
   version: document.getElementById('version')?.textContent.trim() || 'dev',
   getMap: () => map, loadMap: (id) => loadMap(id), cleanUp: (silent) => cleanUp(silent), removeAll: () => removeAllRagdolls(),
   timeScale: () => world.timeScale,
@@ -262,7 +270,20 @@ const mineTool = new PlaceTool('mine', placeOpts), sentryTool = new PlaceTool('s
 const boardsTool = new PlaceTool('boards', placeOpts), sandbagTool = new PlaceTool('sandbags', placeOpts), spikeTool = new PlaceTool('spikes', placeOpts);
 const minigun = new Minigun(autoOpts), bow = new Bow(autoOpts), snowball = new SnowballTool(autoOpts);
 const editor = new MapEditor({ ...autoOpts, layer: build, hud });
-for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, pistol, shotgun, sniper, musket, minigun, bow, snowball]) t.say = (text) => hud.toast(text);
+// Alpha 1.2: the flamethrower, the rope crossbow, the gravity gun, the tranquilizer gun, the pose tool and the trap kit
+const ropes = new Ropes({ scene, physics, ragdolls });
+const traps = new Traps({ scene, map, physics, ragdolls, gore, audio, player });
+traps.onChange = () => { if (net.host) net.emit({ t: 'traps', l: traps.record() }); };
+const G12 = { ragdolls, explosives, get hazards() { return hazards; }, map, gore, ballistics, boss: () => (undead?.active ? undead.boss : null) };
+const flamer = new Flamethrower({ ...autoOpts, game: G12 });
+const crossbow = new Crossbow({ ...autoOpts, ropes });
+const gravGun = new GravityGun({ mainScene: scene, mainCamera: camera, player, audio, environment: scene.environment, physics, ragdolls, gore, hud });
+const tranq = new TranqGun({ ...autoOpts, ragdolls });
+const poser = new PoseTool({ ...autoOpts, ragdolls });
+const trapKit = new TrapKit({ ...autoOpts, traps, map });
+traps.onToggle = (id) => trapKit.act('toggle', { id });
+const newTools = [flamer, crossbow, gravGun, tranq, poser, trapKit];
+for (const t of [rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, pistol, shotgun, sniper, musket, minigun, bow, snowball, ...newTools]) t.say = (text) => hud.toast(text);
 ballistics.extraTargets = () => { const g = gadgets.meshes(); return undead?.boss?.alive ? g.concat(undead.boss.model.meshes) : g; };
 // Materials whose detail follows the graphics preset
 trackMaterials(RAGDOLL_GRAY); trackMaterials(RAGDOLL_BLACK, { grime: false }); trackMaterials(ZOMBIE_SKIN, { grime: false }); trackMaterials(ZOMBIE_JOINT, { grime: false });
@@ -273,10 +294,11 @@ for (const m of [...Object.values(AUTO_MATERIALS), ...Object.values(GADGET_MATER
 trackMaterials(machete.model.root); trackMaterials(katana.model.root); trackMaterials(bat.model.root); trackMaterials(chainsaw.model.root); trackMaterials(minigun.gun.root); trackMaterials(bow.bow.root); trackMaterials(bow.arrow); trackMaterials(snowball.model.root, { grime: false }); trackMaterials(medkit.left); trackMaterials(medkit.right); trackMaterials(defib.pr.root); trackMaterials(defib.pl.root);
 for (const m of Object.values(ARMOR_MATERIALS)) trackMaterials(m);
 for (const m of Object.values(XMAS_MATERIALS)) trackMaterials(m, { grime: false });
+for (const m of [...Object.values(TOOL_MATERIALS), ...Object.values(TRAP_MATERIALS)]) if (m.isMeshStandardMaterial) trackMaterials(m);
 trackMaterials(ARM_MATERIALS.skin, { grime: false }); trackMaterials(ARM_MATERIALS.sleeve); trackMaterials(ARM_MATERIALS.cuff);
 graphics.apply(settings.get('graphics'));
-grab.setQuality(settings.get('graphics'));
-const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, katana, bat, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor];
+grab.setQuality(settings.get('graphics')); gravGun.setQuality?.(settings.get('graphics'));
+const tools = [fists, pistol, shotgun, sniper, musket, grenade, molotov, flashbang, sticky, grab, machete, katana, bat, medkit, defib, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, chainsaw, minigun, bow, snowball, editor, ...newTools];
 const toolbox = new Toolbox(tools, { audio, start: 0, onOpenChange: (open) => onToolboxChange(open) });
 // multiplayer, as a friend: only the guns for now
 toolbox.canUse = (t) => net.toolAllowed(t);
@@ -304,6 +326,7 @@ function loadMap(id) {
   grab.release();
   vehicles.clear();
   gadgets.clear();
+  ropes.clear(); traps.clear();
   ragdolls.clear(ragdolls.keep);
   cleanUp(true);
   map.load(def);
@@ -322,13 +345,20 @@ function loadMap(id) {
   undead?.onMapLoaded(id);
 }
 
+/** Is there a roof over this spot? (rain doesn't reach under it) */
+function rainCovered(x, y, z) {
+  const list = map.near(x - 0.02, y + 0.25, z - 0.02, x + 0.02, y + 80, z + 0.02);
+  for (const c of list) if (!c.off && c.min.y > y + 0.2 && x > c.min.x && x < c.max.x && z > c.min.z && z < c.max.z) return true;
+  return false;
+}
+
 // ---- your health: zombies, long falls and blasts hurt; at 0 you respawn at the map start ----
 const vitals = new PlayerVitals({
   player, audio,
   onDeath: () => { grab.release(); floorPicker.close(); vehicles.exit(true); },
   onRespawn: () => { player.spawnAt(map.playerSpawn.pos, map.playerSpawn.yaw); },
 });
-player.onLand = (speed, height) => { if (height > 4.5 && !player.script && playing && !titleMode) vitals.hurt((height - 4.5) * 7.5, { kind: 'fall' }); };
+player.onLand = (speed, height) => { if (performance.now() - (player.launchedAt || -1e9) < 5000) { player.launchedAt = 0; return; } if (height > 4.5 && !player.script && playing && !titleMode) vitals.hurt((height - 4.5) * 7.5, { kind: 'fall' }); };
 player.hurt = (dmg, opts) => { if (playing && !titleMode) vitals.hurt(dmg, opts); };
 ragdolls.hurtPlayer = (dmg, opts) => {
   if (opts?.who?.remote) { net.hurtFriend(opts.who.id, dmg, opts); return; }    // multiplayer: a zombie got a friend
@@ -341,6 +371,11 @@ const vehicles = new Vehicles({ scene, physics, map, player, camera, audio, hud,
 vehicles.myId = () => (net.active ? net.me.id : 1);
 vehicles.isHost = () => !net.guest;
 ballistics.vehicles = vehicles;
+vehicles.explosives = explosives;
+{ // a blast also wrecks cars (host)
+  const boom = explosives.explode.bind(explosives);
+  explosives.explode = (c, owner = 0) => { boom(c, owner); if (!net.guest) vehicles.blast(c); };
+}
 spawnMenu.vehicles = vehicles;
 spawnMenu.onRemoveVehicles = () => {
   if (net.guest) { net.requestRemoveVehicles(); return; }
@@ -444,7 +479,7 @@ function startVs(vsId) {
   closePanel();
   lobby.ready.clear(); lobby.live = true;
   document.getElementById('play').click();       // the mouse lock has to be asked for inside the click
-  const load = () => loading.run({ sub: `Entering ${vsId === 'cemetery' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
+  const load = () => loading.run({ sub: `Entering ${vsId === 'cemetery' ? 'the Dead Field' : MAP_BY_ID[vsId].name}` }, () => undead.start(vsId), vsId === 'highway' ? ['Fuelling the pumps', 'Waking the dead', 'Switching on the neon'] : vsId === 'hospital_vs' ? ['Mopping the corridors', 'Waking the dead', 'Clearing the helipad'] : ['Digging up the Dead Field', 'Waking the dead', 'Lighting the lanterns']);
   if (zmMenu) camp.douse(load); else load();
 }
 document.getElementById('vs-play').addEventListener('click', () => { audio.unlock(); audio.play('click'); setZombieMenu(true); });
@@ -496,6 +531,7 @@ lobbyEl.start.addEventListener('click', () => {
 const VS_TAGS = {
   cemetery: ['Open field', 'Thick fog', 'Dead trees', 'Dry grass burns'],
   highway: ['Gas pumps blow up', 'A roof to hold', 'Store and diner', 'Dry grass burns'],
+  hospital_vs: ['Indoor fighting', 'Long corridor', 'Helipad', 'Oxygen tanks blow up'],
 };
 function renderVsMaps() {
   const last = vsMapId();
@@ -564,6 +600,9 @@ const MAP_ART = {
   tower: '<svg viewBox="0 0 160 90"><defs><linearGradient id="mt-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9fb7c9"/><stop offset="1" stop-color="#d4dde3"/></linearGradient></defs><rect width="160" height="90" fill="url(#mt-sky)"/><g fill="#8a96a1"><rect x="4" y="44" width="18" height="40"/><rect x="24" y="52" width="14" height="32"/><rect x="118" y="40" width="16" height="44"/><rect x="136" y="50" width="20" height="34"/></g><rect x="56" y="8" width="44" height="76" fill="#3e5566"/><g fill="#7fa3bb" opacity=".8">' + Array.from({ length: 18 }, (_, i) => `<rect x="59" y="${11 + i * 4}" width="38" height="2.4"/>`).join('') + '</g><rect x="76" y="2" width="2" height="7" fill="#5a6670"/><circle cx="77" cy="2" r="1.4" fill="#e0414f"/><rect x="40" y="62" width="14" height="22" fill="#9aa4ad"/><rect x="102" y="58" width="14" height="26" fill="#9aa4ad"/><rect y="84" width="160" height="6" fill="#4b5157"/></svg>',
 };
 // the VS Undead maps (the map cards in the VS Undead menu)
+const HOSPITAL_ART = (night) => `<svg viewBox="0 0 160 90"><rect width="160" height="90" fill="${night ? '#0d121a' : '#a9c0d2'}"/><rect y="62" width="160" height="28" fill="${night ? '#24282c' : '#4a4e52'}"/><g stroke="${night ? '#6a6e66' : '#d8d4c8'}" stroke-width="1"><path d="M10 80v8M24 80v8M38 80v8M52 80v8"/></g><rect x="14" y="30" width="104" height="32" fill="${night ? '#9da19c' : '#e4e2da'}"/><rect x="14" y="58" width="104" height="4" fill="#3e7f8a"/><rect x="12" y="28" width="108" height="3" fill="#55585c"/><g fill="${night ? '#d8f6e6' : '#23323c'}" opacity="${night ? '.75' : '.9'}"><rect x="20" y="40" width="20" height="10"/><rect x="88" y="40" width="22" height="10"/></g><rect x="58" y="44" width="16" height="18" fill="#1d2024"/><rect x="48" y="38" width="36" height="3" fill="#f2f2ee"/><rect x="48" y="16" width="36" height="10" fill="#f4f6f5"/><rect x="50" y="17.5" width="7" height="7" fill="#c4231c"/><path d="M53.5 18.5v5M51 21h5" stroke="#fff" stroke-width="1.6"/><text x="71" y="24" font-family="sans-serif" font-size="5.5" font-weight="bold" fill="#1d3b5c" text-anchor="middle">MERCY</text><ellipse cx="138" cy="76" rx="16" ry="5" fill="#3d4044"/><text x="138" y="78.5" font-family="sans-serif" font-size="7" font-weight="bold" fill="#e8e4d8" text-anchor="middle">H</text><rect x="36" y="64" width="22" height="9" rx="1" fill="#f1efe8"/><rect x="36" y="67" width="22" height="2" fill="#c4231c"/></svg>`;
+MAP_ART.hospital = HOSPITAL_ART(false);
+MAP_ART.hospital_vs = HOSPITAL_ART(true);
 MAP_ART.cemetery = '<svg viewBox="0 0 160 90"><defs><linearGradient id="mc-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0d1420"/><stop offset=".7" stop-color="#2a3442"/><stop offset="1" stop-color="#4a5260"/></linearGradient><linearGradient id="mc-fog" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5c6674" stop-opacity="0"/><stop offset="1" stop-color="#6c7480" stop-opacity=".85"/></linearGradient></defs><rect width="160" height="90" fill="url(#mc-sky)"/><circle cx="122" cy="20" r="8" fill="#d9dfe6" opacity=".85"/><g fill="none" stroke="#151a20" stroke-width="2" stroke-linecap="round"><path d="M30 70V38M30 50l-9-10M30 46l8-12M38 34l4-6M21 40l-4-5"/><path d="M118 72V44M118 54l10-9M118 50l-7-10M128 45l3-6"/><path d="M76 66V50M76 56l-5-6M76 54l5-5" stroke-width="1.4"/></g><rect y="58" width="160" height="32" fill="#2c3024"/><g stroke="#6e6440" stroke-width="1.2">' + Array.from({ length: 40 }, (_, i) => `<path d="M${(i * 37) % 160} ${64 + (i * 13) % 24}l${i % 2 ? 2 : -2} -5"/>`).join('') + '</g><g stroke="#1c1f22" stroke-width="1.4"><path d="M0 60h50M6 56v8M18 56v8M30 56v8M42 56v8"/></g><rect y="44" width="160" height="34" fill="url(#mc-fog)"/><g fill="#6f9a5a"><circle cx="64" cy="64" r="2.2"/><circle cx="96" cy="66" r="2"/></g><g stroke="#6f9a5a" stroke-width="2" stroke-linecap="round"><path d="M64 66v8M62 68l-3 3M66 68l3 3M96 68v7M94 70l-3 2M98 70l3 2"/></g></svg>';
 MAP_ART.highway = '<svg viewBox="0 0 160 90"><defs><linearGradient id="mh-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1019"/><stop offset="1" stop-color="#24303e"/></linearGradient><radialGradient id="mh-glow" cx=".5" cy="0" r=".8"><stop offset="0" stop-color="#fff4dc" stop-opacity=".55"/><stop offset="1" stop-color="#fff4dc" stop-opacity="0"/></radialGradient></defs><rect width="160" height="90" fill="url(#mh-sky)"/><g fill="#e8eef4" opacity=".7"><circle cx="20" cy="10" r=".7"/><circle cx="60" cy="6" r=".6"/><circle cx="140" cy="14" r=".7"/><circle cx="100" cy="9" r=".5"/></g><rect y="62" width="160" height="28" fill="#2b2c2e"/><path d="M0 76h160" stroke="#c99f2e" stroke-width="1.2"/><g stroke="#cfcbbe" stroke-width="1"><path d="M8 84h14M40 84h14M72 84h14M104 84h14M136 84h14"/></g><rect x="6" y="40" width="42" height="22" fill="#a89e88"/><rect x="6" y="40" width="42" height="4" fill="#b3261c"/><rect x="12" y="49" width="12" height="9" fill="#d8f2e0" opacity=".75"/><rect x="28" y="50" width="6" height="12" fill="#2b2d31"/><path d="M50 62V44h1v18M52 44l6 -4" stroke="#6a6a6a" fill="none"/><rect x="56" y="30" width="56" height="6" fill="#e8e6e0"/><rect x="56" y="34" width="56" height="2" fill="#b3261c"/><rect x="56" y="36" width="56" height="26" fill="url(#mh-glow)"/><g fill="#e8e6e0"><rect x="62" y="36" width="2.4" height="26"/><rect x="104" y="36" width="2.4" height="26"/></g><g><rect x="72" y="50" width="5" height="10" fill="#f2f2ee"/><rect x="72" y="50" width="5" height="2.4" fill="#b3261c"/><rect x="90" y="50" width="5" height="10" fill="#f2f2ee"/><rect x="90" y="50" width="5" height="2.4" fill="#b3261c"/></g><rect x="118" y="44" width="38" height="18" rx="2" fill="#b9bcb8"/><rect x="118" y="54" width="38" height="2" fill="#9b2a2a"/><g fill="#ffe6c0" opacity=".7"><rect x="121" y="47" width="7" height="5"/><rect x="131" y="47" width="7" height="5"/><rect x="141" y="47" width="7" height="5"/></g><rect x="124" y="34" width="26" height="8" fill="#220a12"/><text x="137" y="40.5" font-family="sans-serif" font-size="6.5" font-weight="bold" fill="#ff3c6e" text-anchor="middle">DINER</text><path d="M2 76l10-2 2 2-2 2z" fill="#5a6e7c"/><rect x="20" y="66" width="20" height="6" rx="1.5" fill="#1c1a19"/><circle cx="114" cy="57" r="2.5" fill="#b02a20"/><rect x="111.5" y="57" width="5" height="5" fill="#b02a20"/></svg>';
 function renderMaps() {
@@ -874,7 +913,7 @@ settings.onChange((k, v) => {
   syncSettingsUI();
 if (autoGraphics) setTimeout(() => hud.toast(`Graphics set to ${LEVEL_NAMES[hw.level]} for this device (change it in Settings)`), 1200);
   if (k === 'skyTime' || k === 'skyWeather') applySky(k === 'skyTime' ? 4 : 6);
-  if (k === 'graphics') { graphics.apply(v); grab.setQuality(v); toolbox.setQuality(v); resize(); }
+  if (k === 'graphics') { graphics.apply(v); grab.setQuality(v); gravGun.setQuality?.(v); toolbox.setQuality(v); resize(); }
   if (k === 'touchControls') applyTouchMode();
 });
 syncSettingsUI();
@@ -1167,9 +1206,13 @@ function frame() {
   explosives.update(wdt);
   gadgets.update(wdt, !net.guest);
   hazards.update(wdt, !net.guest);
+  traps.update(wdt, !net.guest);
+  ropes.update(wdt);
   // VS Undead: a friend whose host went away goes back to the sandbox
   if (undead.active && undead.fromHost && !net.guest) { undead.fromHost = false; leaveUndead(); }
   undead.update(dt);
+  // rain washes the blood off everything out in the open
+  gore.decals.wash(wdt, sky.wx?.rain || 0, rainCovered);
   sky.update(dt, { title: titleMode, lamp: !undead.active && playing && (!vitals.dead || vitals.downed) });
   christmas.hold = sky.wx.rain > 0.05;
   christmas.update(dt);
@@ -1238,4 +1281,4 @@ setTimeout(() => {
 
 // Exposed for debugging from the console and for automated tests.
 watchForUpdates({ hud });
-window.game = { christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, pings, camp, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
+window.game = { flamer, crossbow, gravGun, tranq, poser, trapKit, ropes, traps, christmas, sky, chainsaw, minigun, bow, snowball, editor, build, net, vehicles, chat, saves, undead, gadgets, hazards, pings, camp, rifle, smg, autoShotgun, mineTool, sentryTool, boardsTool, sandbagTool, spikeTool, batchStats, vitals, map, loadMap, MAPS, machete, katana, bat, medkit, defib, spawnMenu, title, showTitle, get titleMode() { return titleMode; }, fpsWatch, touch, debug, THREE, scene, camera, renderer, physics, player, pistol, grab, shotgun, sniper, musket, fists, grenade, molotov, flashbang, sticky, explosives, tools, toolbox, graphics, settings, world, setTimeIndex, ragdolls, gore, hud, buttons, ballistics, input, setPlaying, CONFIG };
