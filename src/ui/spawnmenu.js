@@ -32,6 +32,7 @@ HEADS.truck = `<svg viewBox="0 0 100 100"><path d="M8 62h10l4-8h20V36h26l12 14h1
     <circle cx="26" cy="68" r="9" fill="#151515"/><circle cx="26" cy="68" r="4.5" fill="#8a8f95"/><circle cx="78" cy="68" r="9" fill="#151515"/><circle cx="78" cy="68" r="4.5" fill="#8a8f95"/><rect x="90" y="54" width="5" height="4" fill="#fff3c8"/></svg>`;
 HEADS.buggy = `<svg viewBox="0 0 100 100"><path d="M20 60h62l8-10H70L58 38H38l-8 10H16z" fill="none" stroke="#d8641c" stroke-width="4" stroke-linejoin="round"/><path d="M16 60h74v-6H16z" fill="#d8641c"/><rect x="40" y="46" width="14" height="10" fill="#2b2723"/>
     <circle cx="26" cy="66" r="11" fill="#151515"/><circle cx="26" cy="66" r="5" fill="#8a8f95"/><circle cx="80" cy="66" r="11" fill="#151515"/><circle cx="80" cy="66" r="5" fill="#8a8f95"/></svg>`;
+HEADS.cart = `<svg viewBox="0 0 100 100"><path d="M14 30h8l8 34h52l6-28H26" fill="none" stroke="#b8bcc2" stroke-width="4" stroke-linejoin="round"/><path d="M30 44h56M32 54h52M42 36v28M56 36v28M70 36v28" stroke="#b8bcc2" stroke-width="2"/><path d="M8 28h14" stroke="#c23a2c" stroke-width="6" stroke-linecap="round"/><circle cx="36" cy="76" r="6" fill="#151515"/><circle cx="78" cy="76" r="6" fill="#151515"/><path d="M30 64l6 12M82 64l-4 12" stroke="#b8bcc2" stroke-width="3"/></svg>`;
 
 const KINDS = [
   { id: 'ragdoll', name: 'Ragdoll', type: 'Human', cat: 'humans', text: 'The gray test subject. Wanders around, bleeds, breaks and passes out like a real body. Classic behaviour ignores you; V2 (experimental) notices you, puts its hands up, ducks and runs.' },
@@ -54,7 +55,7 @@ export class SpawnMenu {
     this.el = $('spawnmenu');
     this.raycaster = new THREE.Raycaster();
     this.opts = {
-      kind: ['zombie', 'truck', 'buggy'].includes(settings.get('spawnKind')) ? settings.get('spawnKind') : 'ragdoll',
+      kind: ['zombie', 'truck', 'buggy', 'cart'].includes(settings.get('spawnKind')) ? settings.get('spawnKind') : 'ragdoll',
       count: settings.get('spawnCount') || 1,
       helmet: !!settings.get('spawnHelmet'),
       vest: !!settings.get('spawnVest'),

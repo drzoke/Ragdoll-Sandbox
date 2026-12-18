@@ -1,5 +1,5 @@
 // Jobs that run before every physics step, wherever the physics runs (main thread or worker):
-// the ragdoll muscles and the grab beam. Each frame the game hands the physics a list of
+// the ragdoll muscles, the grab beam, pushes (fans) and ropes. Each frame the game hands the physics a list of
 // "programs" (plain data: which bodies, which targets, how strong) and these functions apply them
 // at every step of that frame. No imports, so the physics worker can load this file as it is.
 
@@ -17,6 +17,61 @@ const SIDES = ['L', 'R'];
 export function runProgram(p, h, onWake) {
   if (p.kind === 'muscles') muscles(p, h, onWake);
   else if (p.kind === 'grab') grab(p, h);
+  else if (p.kind === 'push') push(p, h);
+  else if (p.kind === 'rope') ropes(p, h);
+}
+
+/**
+ * A steady push on chosen bodies (fans, the gravity gun's hold): P.items = [{ b, a: {x, y, z} }],
+ * a = acceleration (m/s²) for this frame.
+ */
+function push(P, h) {
+  for (const it of P.items) {
+    const b = it.b;
+    if (!b || b.type !== 1) continue;
+    if (b.sleepState === 2) b.wakeUp();
+    b.velocity.x += it.a.x * h; b.velocity.y += it.a.y * h; b.velocity.z += it.a.z * h;
+  }
+}
+
+/**
+ * Ropes (the crossbow's rope bolts): a one-sided distance limit between two points, each on a
+ * body (local offset la / lb) or fixed in the world (pa / pb). Slack ropes do nothing; a taut one
+ * pulls the ends together with an impulse at the attachment points (so a hanging body swings).
+ */
+function ropes(P, h) {
+  for (const r of P.ropes) {
+    const A = r.a, B = r.b;
+    const pa = A ? worldPoint(A, r.la, _ra) : r.pa, pb = B ? worldPoint(B, r.lb, _rb) : r.pb;
+    let nx = pb.x - pa.x, ny = pb.y - pa.y, nz = pb.z - pa.z;
+    const len = Math.sqrt(nx * nx + ny * ny + nz * nz);
+    if (len <= r.L || len < 1e-6) continue;
+    nx /= len; ny /= len; nz /= len;
+    const wa = A && A.type === 1 ? A.invMass : 0, wb = B && B.type === 1 ? B.invMass : 0;
+    const sum = wa + wb;
+    if (!sum) continue;
+    const rel = ((B ? B.velocity.x : 0) - (A ? A.velocity.x : 0)) * nx + ((B ? B.velocity.y : 0) - (A ? A.velocity.y : 0)) * ny + ((B ? B.velocity.z : 0) - (A ? A.velocity.z : 0)) * nz;
+    const want = -Math.min(6, (len - r.L) * 10);      // close the stretch, not all at once
+    const dv = want - rel;
+    if (dv >= 0) continue;
+    const j = dv / sum;                                // momentum along n (negative: pulls B back)
+    if (A && wa) { if (A.sleepState === 2) A.wakeUp(); impulse(A, -nx * j, -ny * j, -nz * j, pa); }
+    if (B && wb) { if (B.sleepState === 2) B.wakeUp(); impulse(B, nx * j, ny * j, nz * j, pb); }
+  }
+}
+const _ra = { x: 0, y: 0, z: 0 }, _rb = { x: 0, y: 0, z: 0 };
+function worldPoint(b, l, out) {
+  const q = b.quaternion, x = l.x, y = l.y, z = l.z;
+  // v + 2 * cross(q.xyz, cross(q.xyz, v) + q.w * v)
+  const cx = q.y * z - q.z * y + q.w * x, cy = q.z * x - q.x * z + q.w * y, cz = q.x * y - q.y * x + q.w * z;
+  out.x = b.position.x + x + 2 * (q.y * cz - q.z * cy);
+  out.y = b.position.y + y + 2 * (q.z * cx - q.x * cz);
+  out.z = b.position.z + z + 2 * (q.x * cy - q.y * cx);
+  return out;
+}
+function impulse(b, jx, jy, jz, at) {
+  const V = b.position.constructor;                  // cannon's Vec3 (no imports here)
+  b.applyImpulse(new V(jx, jy, jz), new V(at.x - b.position.x, at.y - b.position.y, at.z - b.position.z));
 }
 
 /**

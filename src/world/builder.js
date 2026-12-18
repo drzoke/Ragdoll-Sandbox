@@ -21,7 +21,8 @@ export const PIECES = [
   { k: 'lowwall', name: 'Low wall', size: [2, 1, 0.3] },
   { k: 'pillar', name: 'Pillar', size: [0.5, 3, 0.5] },
   { k: 'stairs', name: 'Stairs', size: [2, 2, 3] },
-  { k: 'ramp', name: 'Ramp', size: [2, 1, 4] },
+  { k: 'ramp', name: 'Ramp', size: [2, 1, 4], wedge: true },
+  { k: 'kicker', name: 'Jump ramp', size: [3, 1.5, 4], wedge: true },
   { k: 'crate', name: 'Crate', size: [1, 1, 1], fixed: 7 },
 ];
 export const PIECE = Object.fromEntries(PIECES.map((p) => [p.k, p]));
@@ -58,7 +59,7 @@ function boxesOf(k) {
     for (let i = 0; i < n; i++) { const h = (i + 1) * STEP; out.push([0, h / 2, -D / 2 + depth * (i + 0.5), W, h, depth]); }
     return out;
   }
-  if (k === 'ramp') {
+  if (PIECE[k].wedge) {
     const n = Math.round(H / RAMP_STEP), depth = D / n, out = [];
     for (let i = 0; i < n; i++) { const h = (i + 1) * RAMP_STEP; out.push([0, h / 2, -D / 2 + depth * (i + 0.5), W, h, depth]); }
     return out;
@@ -72,7 +73,7 @@ export function pieceGeometry(k) {
   if (GEO[k]) return GEO[k];
   const [W, H, D] = PIECE[k].size;
   let g;
-  if (k === 'ramp') {
+  if (PIECE[k].wedge) {
     // a wedge rising towards +Z
     const x = W / 2, z = D / 2;
     const v = [

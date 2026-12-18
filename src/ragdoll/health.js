@@ -76,6 +76,7 @@ export class Health {
 
     // Treatment (medkit / defibrillator)
     this.morphine = 0;           // in the blood, 1 = one full dose
+    this.sedative = 0;           // tranquilizer darts: 1 = one dart (out cold in a few seconds)
     this.transfusing = 0;        // ml of a blood bag still to run in
     this.rosc = 0;               // s since the heart was restarted (it is fragile for a while)
     this.shocks = 0;             // defibrillator shocks during this arrest
@@ -865,7 +866,8 @@ export class Health {
     const brainHp = o.brain.hp / 100;
     const breathing = this.alive && !this.decapitated && !this.bisected && brainHp > 0.05 && this.brainDeath < 1;
     const lungFn = breathing ? clamp(0.15 + 0.85 * lungs, 0, 1) * (lungs < 0.05 ? 0 : 1) : 0;
-    const opioid = clamp(this.morphine - 1.1, 0, 1);   // more than one dose slows breathing
+    const opioid = clamp(this.morphine - 1.1, 0, 1) + clamp(this.sedative - 2.4, 0, 1);   // more than one dose slows breathing (or a pile of darts)
+    this.sedative = Math.max(0, this.sedative - dt / 45);
     this.breathRate += ((breathing ? (14 + lossFrac * 30 + this.pain * 0.1 - (lungs < 0.5 ? -8 : 0)) * (1 - opioid * 0.7) : 0) - this.breathRate) * clamp(dt * 1.5);
 
     // Heart
@@ -931,6 +933,7 @@ export class Health {
     cTarget -= (1 - brainHp) * 140;
     cTarget -= this.shock * 0.35;
     cTarget -= Math.max(0, this.morphine - 0.6) * 30;   // drowsy on morphine, out cold on too much
+    cTarget -= Math.min(1, this.sedative) * 95;           // a tranquilizer dart: out cold until it wears off
     if (this.cardiacArrest || this.decapitated || this.bisected || !this.alive) cTarget = 0;
     if (this.time - this.lastHitTime < 0.4 && this.lastHitPart === 'head') cTarget -= 50;
     cTarget = clamp(cTarget, 0, 100);
@@ -993,6 +996,11 @@ export class Health {
       }
     }
     if (!this.alive) { this.consciousness = 0; return; }
+    // a tranquilizer dart drops even one of these for a few seconds (they burn through it fast)
+    if (this.sedative > 0) {
+      this.sedative = Math.max(0, this.sedative - dt / 7);
+      if (this.sedative > 0.35) { this.consciousness = Math.min(this.consciousness, 8); return; }
+    }
     // knocked silly by a big hit, then back on its feet
     this.consciousness += (100 - this.consciousness) * clamp(dt * 0.45);
   }

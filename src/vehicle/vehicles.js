@@ -57,15 +57,15 @@ export class Vehicles {
       pos: new THREE.Vector3(pos.x ?? pos[0], pos.y ?? pos[1], pos.z ?? pos[2]), yaw,
       pitch: 0, roll: 0, vel: new THREE.Vector3(), vy: 0, speed: 0, steer: 0, yawRate: 0, spin: 0,
       throttle: 0, brake: 0, handbrake: false, air: false, driver: 0, lastCrash: 0,
-      hitMeshes: [],
+      hitMeshes: [], hp: k.hp || 100, wreck: false, gvy: 0, smokeT: 0,
     };
     if (id !== null) this.nextId = Math.max(this.nextId, id + 1);
     v.pos.y = this.groundUnder(v, v.pos.y + 1).h;
-    model.root.traverse((o) => { if (o.isMesh) { o.userData.vehicle = v; o.userData.surface = 'metal'; v.hitMeshes.push(o); } });
+    model.root.traverse((o) => { if (o.isMesh) { o.userData.vehicle = v; o.userData.surface = 'metal'; o.userData.onShot = (b) => this.damage(v, b.pellet || b.fragment ? 1.5 : 4 * (b.energy ?? 1)); v.hitMeshes.push(o); } });
     // look at it and press E to get in
     v.use = {
       meshes: v.hitMeshes,
-      prompt: () => (v.driver ? '' : `Drive the ${k.name.toLowerCase()}`),
+      prompt: () => (v.driver || v.wreck ? '' : `${k.sitIn ? 'Ride' : 'Drive'} the ${k.name.toLowerCase()}`),
       press: () => this.tryEnter(v),
     };
     for (const m of v.hitMeshes) m.userData.interact = v.use;      // what the look-at prompt finds
@@ -103,7 +103,7 @@ export class Vehicles {
 
   // ------------------------------------------------------------------ getting in and out
   tryEnter(v) {
-    if (v.driver || this.driving) return;
+    if (v.driver || this.driving || v.wreck) return;
     if (this.remote) { this.remote.enter(v); return; }
     this.enter(v);
   }
@@ -178,6 +178,7 @@ export class Vehicles {
       if (v === this.driving) this.drive(v, dt, input, active);
       else if (this.simulates(v)) { v.throttle = 0; v.handbrake = false; v.steer *= 1 - damp(4, dt); this.step(v, dt); }
       this.place(v);
+      this.smoke(v, dt);
     }
     if (this.isHost()) this.hitRagdolls(dt);
     this.hitMe(dt, me);
@@ -270,6 +271,8 @@ export class Vehicles {
     // the floor under the wheels
     const g = this.groundUnder(v, v.pos.y + STEP_UP);
     if (v.pos.y > g.h + 0.04 || v.vy > 0.5) {
+      // off the end of a ramp: it keeps the speed it was climbing at, and flies
+      if (!v.air && v.gvy > 2) v.vy = Math.max(v.vy, v.gvy * 0.95);
       v.air = true;
       v.vy -= G * dt;
       v.pos.y += v.vy * dt;
@@ -282,6 +285,8 @@ export class Vehicles {
       const rise = g.h - v.pos.y;
       v.pos.y += rise * Math.min(1, dt * 30);
       v.vy = 0; v.air = false;
+      // how fast it is climbing (up a slope; a single step doesn't count)
+      v.gvy = Math.max(clamp(vf * Math.tan(-g.pitch), -20, 16), v.gvy * Math.exp(-8 * dt));
     }
     // tilt with the ground (smoothed: the springs)
     const kt = Math.min(1, dt * (v.air ? 1.5 : 10));
@@ -358,11 +363,57 @@ export class Vehicles {
     v.lastCrash = now;
     const d = this.camera.position.distanceTo(v.pos);
     this.audio.play(kind === 'land' ? 'thud' : 'crash', clamp(speed / 14 * (1.2 - d / 40), 0.1, 1));
+    if (speed > 7) this.damage(v, (speed - 7) * (v.k.tough || 2.4));
     if (v === this.driving) {
       this.player.addShake?.(clamp(speed / 12, 0.1, 1.2));
       // a hard crash hurts whoever is driving
       if (speed > 13) this.vitals?.hurt((speed - 13) * 5, { kind: 'crash' });
     }
+  }
+
+  // ------------------------------------------------------------------ damage and wrecks
+  /** Crashes, bullets and blasts wear it down (the host's game counts); at 0 it blows up. */
+  damage(v, amount) {
+    if (!this.isHost() || v.wreck || !(amount > 0)) return;
+    v.hp -= amount;
+    if (v.hp <= 0) this.wreckIt(v);
+  }
+
+  /** A blast near it (host). */
+  blast(c) {
+    for (const v of [...this.list]) {
+      const d = Math.hypot(c.x - v.pos.x, c.y - v.pos.y - 0.8, c.z - v.pos.z);
+      if (d < 6) this.damage(v, 75 * (1 - d / 6));
+    }
+  }
+
+  /** Burnt out: it blows up, throws out whoever was in it and burns for a while. */
+  wreckIt(v, fromNet = false) {
+    if (v.wreck) return;
+    v.wreck = true; v.hp = 0; v.wreckT = 0;
+    if (this.driving === v) { this.exit(true); this.vitals?.hurt(35, { kind: 'blast' }); }
+    const char = this.charMat || (this.charMat = new THREE.MeshStandardMaterial({ color: 0x1b1714, roughness: 1, metalness: 0.2 }));
+    v.model.root.traverse((o) => { if (o.isMesh && o.material !== char) o.material = char; });
+    v.throttle = 0; v.vel.multiplyScalar(0.3);
+    const c = v.pos.clone(); c.y += 0.9;
+    if (!fromNet && this.isHost()) {
+      this.explosives?.explode(c, 0);
+      this.explosives?.molotov(v.pos.clone(), 0, null, { spread: true, seed: 1 + ((Math.random() * 1e5) | 0) });
+      this.onWreck?.(v);
+    } else this.explosives?.explodeVisual(c, false);
+  }
+
+  /** Smoke from a car that's had enough, and from a wreck. */
+  smoke(v, dt) {
+    const hurt = v.wreck ? 1 : v.hp < 45 ? 1 - v.hp / 45 : 0;
+    if (!hurt || !this.explosives) return;
+    if (v.wreck) { v.wreckT += dt; if (v.wreckT > 40) return; }
+    v.smokeT -= dt;
+    if (v.smokeT > 0) return;
+    v.smokeT = v.wreck ? 0.12 : 0.35 - hurt * 0.22;
+    const fz = v.wreck ? 0 : v.k.length / 2 - 0.6;
+    const p = new THREE.Vector3(v.pos.x + Math.sin(v.yaw) * fz + (Math.random() - 0.5) * 0.5, v.pos.y + v.k.height * 0.7, v.pos.z + Math.cos(v.yaw) * fz + (Math.random() - 0.5) * 0.5);
+    this.explosives.wisp(p, v.wreck || hurt > 0.6 ? 0.18 : 0.55);
   }
 
   /** Model and physics body where the car is. */
@@ -562,6 +613,7 @@ export class Vehicles {
   /** Height of the car's top at lz along it (the cab, the bed, the bonnet), from its floor. */
   topAt(v, lz) {
     if (v.kind === 'truck') return lz > 1.45 ? 1.36 : lz > -0.48 ? 1.95 : 1.3;
+    if (v.kind === 'cart') return 1.0;
     return lz > 1.0 ? 0.9 : lz > -0.7 ? 1.62 : 1.1;
   }
 
@@ -605,14 +657,14 @@ export class Vehicles {
       if (!running || d > 45) continue;
       const rpm = 0.6 + Math.abs(v.speed) / v.k.maxSpeed * 1.4 + Math.abs(v.throttle) * 0.25;
       const lvl = (mineV ? 1 : clamp(1 - d / 45) * 0.7) * (0.45 + 0.4 * Math.abs(v.throttle));
-      if (lvl > best) { best = lvl; pitch = rpm * (v.kind === 'buggy' ? 1.25 : 1); }
+      if (lvl > best) { best = lvl; pitch = rpm * (v.kind === 'buggy' ? 1.25 : v.kind === 'cart' ? 1.7 : 1); }
     }
     this.audio.engine(best, pitch);
   }
 
   // ------------------------------------------------------------------ saving and the network
   /** What a save or a friend joining needs to rebuild it. */
-  record(v) { return { id: v.id, k: v.kind, c: v.color, p: [+v.pos.x.toFixed(3), +v.pos.y.toFixed(3), +v.pos.z.toFixed(3)], y: +v.yaw.toFixed(4), d: v.driver || 0 }; }
+  record(v) { return { id: v.id, k: v.kind, c: v.color, p: [+v.pos.x.toFixed(3), +v.pos.y.toFixed(3), +v.pos.z.toFixed(3)], y: +v.yaw.toFixed(4), d: v.driver || 0, ...(v.wreck ? { w: 1 } : {}) }; }
 
   /** Its movement right now (a driving friend sends this to the host 30 times a second). */
   state(v) {

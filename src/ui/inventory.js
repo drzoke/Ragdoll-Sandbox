@@ -12,6 +12,7 @@ import { addHat } from '../world/xmas.js';
  */
 const W = 300, H = 380;
 const AMMO_ROWS = [
+  ['fuel', 'Fuel', 'Flamethrower'], ['bolt', 'Bolts', 'Crossbow'], ['dart', 'Darts', 'Tranquilizer'],
   ['pistol', '.45 ACP', 'M1911, SMG'], ['shells', '12 gauge', 'Shotguns'], ['rifle', '5.56 mm', 'Assault rifle'],
   ['sniper', '7.62 mm', 'M24'], ['ball', 'Musket balls', 'Flintlock'], ['grenade', 'Grenades', ''], ['molotov', 'Molotovs', ''], ['flash', 'Flashbangs', ''], ['sticky', 'Sticky bombs', ''], ['mine', 'Mines', ''], ['turret', 'Sentry guns', ''], ['boards', 'Barricades', ''], ['sandbags', 'Sandbag walls', ''], ['spikes', 'Spike traps', ''],
 ];

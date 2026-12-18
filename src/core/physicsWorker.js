@@ -112,6 +112,12 @@ function resolve(progs) {
       if (!p.anchor || !p.held) continue;
       p.set = p.set.map((id) => bodies.get(id)).filter(Boolean);
       out.push(p);
+    } else if (p.kind === 'push') {
+      for (const it of p.items) it.b = bodies.get(it.b) || null;
+      out.push(p);
+    } else if (p.kind === 'rope') {
+      p.ropes = p.ropes.filter((r) => { r.a = r.a ? bodies.get(r.a) || null : null; r.b = r.b ? bodies.get(r.b) || null : null; return (r.a || r.pa) && (r.b || r.pb); });
+      out.push(p);
     }
   }
   return out;

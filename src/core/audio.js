@@ -72,6 +72,32 @@ export class Audio {
     f.frequency.setTargetAtTime(500 + 600 * pitch, t, 0.05);
   }
 
+  /** The flamethrower's roar: low rumbling noise with a crackle on top (level 0..1). */
+  flame(level) {
+    if (!this.ctx) return;
+    let n = this.flameNodes;
+    if (!n) {
+      if (level <= 0.001) return;
+      const ctx = this.ctx;
+      const src = ctx.createBufferSource(); src.buffer = this.noiseBuf; src.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.Q.value = 0.7;
+      const g = ctx.createGain(); g.gain.value = 0;
+      const src2 = ctx.createBufferSource(); src2.buffer = this.noiseBuf; src2.loop = true; src2.playbackRate.value = 0.7;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2600; bp.Q.value = 1.4;
+      const g2 = ctx.createGain(); g2.gain.value = 0;
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 13; const lg = ctx.createGain(); lg.gain.value = 0;
+      src.connect(lp).connect(g).connect(this.master);
+      src2.connect(bp).connect(g2).connect(this.master);
+      lfo.connect(lg).connect(g2.gain);
+      src.start(); src2.start(); lfo.start();
+      n = this.flameNodes = { g, g2, lg };
+    }
+    const t = this.ctx.currentTime;
+    n.g.gain.setTargetAtTime(level * 0.55, t, 0.06);
+    n.g2.gain.setTargetAtTime(level * 0.05, t, 0.06);
+    n.lg.gain.setTargetAtTime(level * 0.04, t, 0.06);
+  }
+
   /** Engine note of the car you drive: level 0..1, pitch ~0.6 (idle) .. 2.2 (flat out). */
   engine(level, pitch = 1) {
     if (!this.ctx) return;

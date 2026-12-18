@@ -80,6 +80,7 @@ LAYOUTS.lefty = {
 
 /** What the buttons do and say for each item. */
 function toolButtons(tool) {
+  if (typeof tool?.touch === 'function') return tool.touch();      // newer items say what their buttons do
   switch (tool?.name) {
     case 'Fists': return { fire: ['Jab', 'fist'], alt: ['Hook', 'hook'] };
     case 'M24 Sniper': return tool.scoped

@@ -26,6 +26,16 @@ export const VEHICLE_KINDS = {
     boxes: [[0.82, 0.3, 1.72, 0, 0.78, 0], [0.7, 0.32, 0.8, 0, 1.32, -0.25]],
     paints: [0xd8641c, 0x9cb52a, 0x2a8fb8, 0xb8322a, 0xe0c02a],
   },
+  cart: {
+    name: 'Shopping cart', short: 'Cart', sitIn: true,
+    text: 'A supermarket trolley with a leaf blower taped to the back. You sit in the basket. Small, twitchy and loud, it still sends a ragdoll flying at full speed, and it flies off ramps. It falls apart quickly. Top speed about 50 km/h.',
+    length: 1.05, width: 0.62, height: 1.05, wheelbase: 0.78, track: 0.5, wheelR: 0.07, wheelW: 0.05, ride: 0.07,
+    maxSpeed: 14, reverse: 4, accel: 7, brake: 10, drag: 0.5, grip: 4.5, steer: 0.55,
+    seat: [0, 0.5, -0.02], eye: 1.25, camDist: 3.4, camHeight: 1.1,
+    boxes: [[0.3, 0.26, 0.5, 0, 0.72, 0]],
+    paints: [0xb8bcc2, 0xc23a2c, 0x2f6fb5, 0x3c9a48],
+    hp: 45, tough: 2.6,
+  },
 };
 
 const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.1, ...o });
@@ -192,10 +202,47 @@ function buildBuggy(k, color) {
   return { root, body, wheels: addWheels(root, k) };
 }
 
+/** A wire shopping cart: the basket, the handle, the bottom rack, four casters, a leaf blower. */
+function buildCart(k, color) {
+  const B = new BoxBatch(), P = paint(color), W = SHARED.chrome, r = 0.008;
+  const y0 = 0.42, y1 = 0.98, hw = 0.29, zf = 0.48, zb = -0.48;
+  // the basket: a frame of tubes with wires along the sides and the bottom
+  const corners = [[hw, zf], [-hw, zf], [-hw, zb], [hw, zb]];
+  for (let i = 0; i < 4; i++) {
+    const [ax, az] = corners[i], [bx, bz] = corners[(i + 1) % 4];
+    tube(B, W, [ax * 0.86, y0, az * 0.86], [bx * 0.86, y0, bz * 0.86], r * 1.6, 6);
+    tube(B, W, [ax, y1, az], [bx, y1, bz], r * 2, 6);
+    tube(B, W, [ax * 0.86, y0, az * 0.86], [ax, y1, az], r * 1.6, 6);
+  }
+  for (let i = 1; i < 9; i++) {
+    const t = i / 9, z = zb + (zf - zb) * t;
+    for (const s of [1, -1]) tube(B, W, [s * hw * 0.86, y0, z * 0.86], [s * hw, y1, z], r, 4);
+    const x = -hw + 2 * hw * t;
+    tube(B, W, [x * 0.86, y0, zb * 0.86], [x * 0.86, y0, zf * 0.86], r, 4);
+    tube(B, W, [x * 0.86, y0, zf * 0.86], [x, y1, zf], r, 4);
+  }
+  for (let i = 1; i < 4; i++) { const y = y0 + (y1 - y0) * i / 4, f = 0.86 + 0.14 * i / 4; tube(B, W, [-hw * f, y, zf * f], [hw * f, y, zf * f], r, 4); for (const s of [1, -1]) tube(B, W, [s * hw * f, y, zb * f], [s * hw * f, y, zf * f], r, 4); }
+  // the handle with its coloured grip, the legs and the bottom rack
+  for (const s of [1, -1]) tube(B, W, [s * hw, y1, zb], [s * hw, y1 + 0.08, zb - 0.12], r * 2, 6);
+  tube(B, P, [-hw - 0.02, y1 + 0.08, zb - 0.12], [hw + 0.02, y1 + 0.08, zb - 0.12], 0.02, 8);
+  for (const [x, z] of corners) tube(B, W, [x * 0.86, y0, z * 0.86], [x * 0.82, 0.12, z * 0.8], r * 2, 6);
+  B.add(W, 0, 0.17, 0, 0.42, 0.012, 0.72);
+  B.add(P, 0, y0 + 0.004, -0.12, 0.38, 0.01, 0.3);                // a plastic seat flap
+  // the leaf blower strapped on the back
+  B.add(SHARED.dark, 0, 0.62, zb - 0.16, 0.22, 0.26, 0.2);
+  tube(B, P, [0, 0.58, zb - 0.26], [0, 0.3, zb - 0.6], 0.045, 10);
+  tube(B, SHARED.trim, [0.08, 0.72, zb - 0.06], [-0.08, 0.72, zb - 0.06], 0.012, 6);
+  const root = new THREE.Group();
+  const body = new THREE.Group();
+  for (const m of B.build()) body.add(m);
+  root.add(body);
+  return { root, body, wheels: addWheels(root, k) };
+}
+
 /** The model of a vehicle kind in a paint colour. Returns { root, body, wheels }. */
 export function buildVehicle(kind, color) {
   const k = VEHICLE_KINDS[kind];
-  const out = kind === 'buggy' ? buildBuggy(k, color) : buildTruck(k, color);
+  const out = kind === 'buggy' ? buildBuggy(k, color) : kind === 'cart' ? buildCart(k, color) : buildTruck(k, color);
   out.root.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
   return out;
 }

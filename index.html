@@ -90,7 +90,7 @@
 <div id="drive" class="hidden"></div>
 <div id="drive-keys"><span><kbd>W</kbd><kbd>S</kbd> drive</span><span><kbd>A</kbd><kbd>D</kbd> steer</span><span><kbd>Space</kbd> handbrake</span><span><kbd>C</kbd> camera</span><span><kbd>Click</kbd> horn</span><span><kbd>E</kbd> get out</span></div>
 <div id="chat" class="hidden quiet"><div id="chat-log"></div><form id="chat-form" autocomplete="off"><input id="chat-in" placeholder="Say something (Enter sends, Esc closes)" spellcheck="false" enterkeyhint="send"><button id="chat-send" type="submit">Send</button></form></div>
-<div id="version">Alpha 1.1<small>Patch 9</small></div>
+<div id="version">Alpha 1.2</div>
 
 <div id="toolbox" class="hidden">
   <div class="tb-card">
@@ -126,8 +126,8 @@
     <div class="m-brand">
       <div class="m-logo sb-only"><span>RAGDOLL</span><b>SANDBOX</b></div>
       <div class="m-logo zm-logo zm-only"><span>VS</span><b>UNDEAD</b></div>
-      <div class="m-ver sb-only">Alpha 1.1 · physics and gore sandbox</div>
-      <div class="m-ver zm-only">Alpha 1.1 · co-op zombie waves</div>
+      <div class="m-ver sb-only">Alpha 1.2 · physics and gore sandbox</div>
+      <div class="m-ver zm-only">Alpha 1.2 · co-op zombie waves</div>
       <div class="m-paused">Paused</div>
     </div>
     <nav class="m-nav">
@@ -274,7 +274,25 @@
     <section class="tab hidden" id="tab-news">
       <div class="news">
         <p class="news-intro">Every update since the first draft. A new Alpha number is a big update; patches are smaller fixes on that version.</p>
-        <h3>Alpha 1.1 <span class="cur">current</span></h3>
+        <h3>Alpha 1.2 <span class="cur">current</span></h3>
+        <ul>
+          <li><b>Flamethrower.</b> Hold left click to spray a stream of fire that sets ragdolls, zombies and crates alight and leaves burning patches on the ground. Right click gives a quick puff from the pilot light, R swaps in a new fuel tank.</li>
+          <li><b>Crossbow with rope bolts.</b> Left click fires a heavy bolt that sticks in whatever it hits. Right click fires a rope bolt: the first one fixes one end, the second ties the other, so you can string a ragdoll up to a wall, hang it from a ceiling or tie two together. F cuts the last rope, R cuts them all.</li>
+          <li><b>Gravity gun.</b> Right click pulls a ragdoll, a body part or a prop to the front of the gun and holds it there; left click launches it hard (or punts whatever you aim at). The wheel or R and F bring it closer or push it further out.</li>
+          <li><b>Tranquilizer gun.</b> Quiet darts that put people (and zombies) to sleep: one makes them drowsy and slow, a couple more and they sway, sink to their knees and go down. It wears off after a while.</li>
+          <li><b>Pose tool.</b> Left click freezes a ragdoll exactly as it is (again to let it go), right click pins just one body part in the air, R stands it up in a pose (T-pose, wave, hero, run, sit, kneel, hands up, the thinker) and F lets every ragdoll go.</li>
+          <li><b>Trap kit.</b> Build traps anywhere: a <b>spike wall</b> that runs ragdolls through, a big <b>fan</b> that blows them back and cuts them up, a <b>meat grinder</b> that pulls in whatever falls in and chews it up, a <b>springboard</b> that throws ragdolls (and you) into the air, and <b>switches</b>. R picks the trap, right click on a switch picks it and right click on a trap wires it to that switch, E on a switch turns its traps on and off (a wired springboard fires every time). Friends see the traps and can build too.</li>
+          <li><b>Shopping cart.</b> A new vehicle in the spawn menu: you stand in the basket and ram ragdolls with it. Every vehicle now takes damage when it crashes hard, gets shot or is caught in a blast, starts smoking, and in the end wrecks and goes up in flames.</li>
+          <li><b>Jump ramps.</b> A kicker ramp in the map editor, and vehicles now take off from any ramp instead of sticking to it.</li>
+          <li><b>Rain washes the blood away.</b> Pools, splats and drips out in the open slowly fade in the rain (faster in a storm). Under a roof they stay.</li>
+          <li><b>Hospital, a new map.</b> A lobby with the reception desk, a long corridor, a ward with beds and curtains and an operating room with its table and lamp, and outside an ambulance bay, a car park and a helipad. It's in Maps for the sandbox, and it's a night map in VS Undead too (Mercy General), with the merchant in the car park.</li>
+          <li><b>The Tank, a new VS Undead boss.</b> A huge grey zombie that takes turns with the Big Brute and the Stalker (on maps without places for the Stalker to hide, the Tank takes its turn). Instead of raising the dead it picks them up, bodies or live zombies, and throws them at you: get hit and it hurts and knocks you over.</li>
+          <li><b>Screamers call the horde.</b> When a screamer shrieks, a few more zombies come running from the dark, already in a rage.</li>
+          <li><b>Objectives in VS Undead.</b> Some waves now ask for more than staying alive. <b>Escort</b> (waves 4, 11, 18...): a survivor turns up and follows the nearest of you; get them to the flare alive for a big bonus. <b>Hold out for the chopper</b> (waves 8, 16...): a rescue helicopter is on its way. Survive until it lands, then get everyone into the landing zone and you get out: a win screen instead of the usual end. Miss it and it leaves without you.</li>
+          <li><b>New things at the merchant.</b> The flamethrower, the crossbow, the tranquilizer gun and the gravity gun, with fuel, bolts and darts in the Ammo tab. Supply crates can hold them too.</li>
+          <li><b>On phones and tablets</b> every new tool has its own buttons.</li>
+        </ul>
+        <h3>Alpha 1.1</h3>
         <ul>
           <li><b>Boss fights in VS Undead.</b> Every third wave (3, 6, 9 and on) is a boss instead of a horde: the Big Brute, a hulking zombie about three metres tall. It gets a cutscene: the ground shakes, a huge hand bursts out of the dirt, slams down, the other follows, and it drags itself out of the ground and roars (Space skips it). Its health bar sits at the top of the screen. It stomps after the nearest player and swipes hard enough to throw you back, and every so often it roars and raises 2 to 4 zombies out of the ground around it. Below 40% health it gets angry: faster, harder hits, more roaring. Headshots hurt it most. When it falls, its minions fall with it, and everyone gets a big points bonus.</li>
           <li><b>Inventory</b> (I). Your character turning on a stand, wearing the armour you have (a plate carrier, and a helmet once you have 40 or more) and holding what you hold; drag it to turn it. Next to it: your health and armour, every round of ammo you carry and what's loaded, your points, wave and kills in VS Undead, and all your items in slots with your hotbar under them.</li>
